@@ -21,8 +21,21 @@ import { installSharedLaunchAgent, superviseSharedService, uninstallSharedLaunch
 import { pilotMetricSchema, pilotStatus, recordPilotMetric, startPilot, takePilotSnapshot } from "./pilot";
 import { acceptance } from "./acceptance";
 import { runRealIsolationProbe } from "./real-probe";
+import { auditCursorHistory } from "./cursor-audit";
+import { homedir } from "node:os";
 
 const program = new Command().name("cam").description("Cross-Agent Memory administration").version("0.1.0");
+
+program.command("audit-cursor")
+  .description("Inventory Cursor transcripts and emit redacted, evidence-linked memory themes")
+  .option("--root <path>", "Cursor transcript root", join(homedir(), ".cursor", "projects"))
+  .option("--out <path>", "write private JSON evidence in addition to stdout")
+  .action((options) => {
+    const report = auditCursorHistory(resolve(options.root));
+    const bytes = JSON.stringify(report, null, 2) + "\n";
+    if (options.out) writePrivateFile(resolve(options.out), bytes);
+    process.stdout.write(bytes);
+  });
 
 program.command("acceptance")
   .description("Generate a machine-readable requirement-by-requirement v1 acceptance report")

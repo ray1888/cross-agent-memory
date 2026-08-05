@@ -9,6 +9,7 @@
   },
   "scripts": {
     "cam": "bun src/cli/main.ts",
+    "audit:cursor": "bun src/cli/main.ts audit-cursor",
     "gateway": "bun src/gateway/main.ts",
     "test": "bun test",
     "test:unit": "bun test tests/unit",

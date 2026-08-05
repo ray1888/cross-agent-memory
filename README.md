@@ -109,6 +109,9 @@ bun run cam export --profile cross-agent-memory --out ./exports/project-full.jso
 bun run cam migrate-nowledge --input ./nowledge-export.json --profile cross-agent-memory
 bun run cam migrate-nowledge --input ./nowledge-export.json --profile cross-agent-memory --confirm
 
+# 盘点 Cursor 主对话；subagent 只计数，敏感消息块被排除，报告不含原文
+bun run cam audit-cursor --out ./exports/cursor-history-audit.json
+
 # 备份校验与隔离恢复演练
 bun run cam verify-export --input ./exports/project-full.json --restore-drill
 
@@ -117,6 +120,8 @@ bun run cam pilot snapshot --profile cross-agent-memory
 bun run cam probe-real-isolation --project-a cross-agent-memory --shared shared --out ./exports/real-isolation-probe.json
 bun run cam acceptance --profile shared cross-agent-memory --real-isolation-probe ./exports/real-isolation-probe.json --out ./exports/acceptance.json
 ```
+
+`audit-cursor` 是候选记忆的证据审计，不会自动写入 Memory。应先将报告与现有记忆做语义去重，再按 shared、project、observation 三层处理；只有跨项目重复、稳定且可复用的结论才晋升到 shared。
 
 对 project profile 执行 `service stop` 默认不会停止 shared；只有显式传 `--include-shared` 才会一并停止。
 
