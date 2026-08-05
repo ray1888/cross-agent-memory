@@ -57,6 +57,24 @@ bun run cam client install --kind codex-desktop --profile shared --out "$HOME/.c
 
 `__REPO_ROOT__` 必须替换为本仓库绝对路径，`__PROJECT_ROOT__` 必须匹配 profile 中的 approved root。`--source-agent` 必须出现在 profile 的 `allowedAgents` 中。
 
+## 让 Agent 真正使用记忆
+
+注册 MCP 只代表 Agent **可以**调用记忆工具，不会自动把全部记忆注入每次对话。要形成使用飞轮，还需要把 [记忆使用约定](docs/agent-memory-instructions.md) 合并到 Agent 的常驻指令中：
+
+- Codex：写入用户级 `~/.codex/AGENTS.md`，新建任务后生效。
+- Cursor：写入项目级 `.cursor/rules/cross-agent-memory.mdc`，设置 `alwaysApply: true`，新建聊天或重载窗口后生效。
+
+推荐的任务生命周期是：
+
+1. 实质任务开始时调用 `memory_recall`，默认只取最相关的 5 条摘要；寒暄和简单事实查询可以跳过。
+2. 只对实际采用的记忆调用 `memory_feedback(..., verdict="helpful")`；明显无关的结果标记为 `unhelpful`。
+3. 已确认错误的记忆使用 `incorrect` 并提供可靠替代内容，使旧结论被纠正，而不是继续累积冲突版本。
+4. 任务结束时用 `memory_checkpoint` 保存 0–3 条新的、稳定且可复用的结论；没有值得长期保留的内容时不写入。
+
+反馈会直接影响后续召回：`helpful` 提升记忆权重，`unhelpful` 降低权重，`incorrect` 建立纠正关系。这样形成“按任务召回 → 实际使用 → 反馈排序/纠错 → 沉淀新结论 → 下次召回更准确”的闭环，同时避免把完整历史对话塞入 Prompt。
+
+Prompt 规则是 Agent 的行为约束，不是服务端强制拦截。如果 Agent 没有调用工具，Gateway 不会凭空注入记忆；因此验证接入时应在一个新任务中观察是否先出现 `memory_recall`，并确认使用后有对应的 `memory_feedback`。工具暂时不可用时，Agent 应继续完成当前任务，不得声称已经读取或保存记忆。
+
 ## Obsidian（机器记忆可独立工作，知识沉淀需配置）
 
 Gateway 不会扫描整个 Vault，只访问 profile 的 Inbox 和 Curated allowlist。启用 Obsidian Local REST API 后，把 API key 存入 Keychain，并在启动 Agent 的环境中提供：
