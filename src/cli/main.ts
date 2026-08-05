@@ -30,11 +30,13 @@ program.command("audit-cursor")
   .description("Inventory Cursor transcripts and emit redacted, evidence-linked memory themes")
   .option("--root <path>", "Cursor transcript root", join(homedir(), ".cursor", "projects"))
   .option("--out <path>", "write private JSON evidence in addition to stdout")
+  .option("--allow-partial", "return zero even when input coverage is incomplete")
   .action((options) => {
     const report = auditCursorHistory(resolve(options.root));
     const bytes = JSON.stringify(report, null, 2) + "\n";
     if (options.out) writePrivateFile(resolve(options.out), bytes);
     process.stdout.write(bytes);
+    if (report.status === "partial" && !options.allowPartial) process.exitCode = 2;
   });
 
 program.command("acceptance")

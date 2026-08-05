@@ -109,7 +109,7 @@ bun run cam export --profile cross-agent-memory --out ./exports/project-full.jso
 bun run cam migrate-nowledge --input ./nowledge-export.json --profile cross-agent-memory
 bun run cam migrate-nowledge --input ./nowledge-export.json --profile cross-agent-memory --confirm
 
-# 盘点 Cursor 主对话；subagent 只计数，敏感消息块被排除，报告不含原文
+# 盘点 Cursor 主对话；subagent 只计数，自动注入与敏感消息块被排除，报告不含原文
 bun run cam audit-cursor --out ./exports/cursor-history-audit.json
 
 # 备份校验与隔离恢复演练
@@ -121,7 +121,7 @@ bun run cam probe-real-isolation --project-a cross-agent-memory --shared shared 
 bun run cam acceptance --profile shared cross-agent-memory --real-isolation-probe ./exports/real-isolation-probe.json --out ./exports/acceptance.json
 ```
 
-`audit-cursor` 是候选记忆的证据审计，不会自动写入 Memory。应先将报告与现有记忆做语义去重，再按 shared、project、observation 三层处理；只有跨项目重复、稳定且可复用的结论才晋升到 shared。
+`audit-cursor` 是候选记忆的证据审计，不会自动写入 Memory。它只采用可信 `<user_query>`，或无法取得标签时的保守用户文本 fallback，并排除 Cursor 自动注入包装；报告为每条证据保留 project、conversation ID、来源和证据类型。推荐层级统一为 `shared | project | observation`：跨至少两个项目的稳定证据可推荐 shared，同一项目内至少两个会话的稳定证据可推荐 project，其余保留为 observation。报告同时输出 `status`、coverage 和错误摘要；缺失、损坏或读取不完整的输入会标记为 `partial` 并默认以非零状态退出，仅可用 `--allow-partial` 显式放行。
 
 对 project profile 执行 `service stop` 默认不会停止 shared；只有显式传 `--include-shared` 才会一并停止。
 

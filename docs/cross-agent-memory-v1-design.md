@@ -1,6 +1,6 @@
 # Cross-Agent Memory v1 设计与实施计划
 
-- 状态：v1 实现与本机接入完成；Obsidian REST、机密机器门槛及 14 天非机密 Pilot 尚未通过
+- 状态：Phase 0–5 与 Phase 8 已完成；Obsidian REST 与非机密本机接入已通过，Phase 6–7 仅剩 14 天 Pilot 时间门槛及其后的 Nowledge 主入口退出
 - 日期：2026-08-05
 - 工作目录：`__REPO_ROOT__`
 - 核心方案：Vestige + Obsidian + 本地策略网关
@@ -466,91 +466,111 @@ v1 只配置 shared profile，不授予机密项目数据库权限。原因是�
 
 ## 13. 实施阶段
 
-### Phase 0：安全门槛与环境基线
+### Phase 0：安全门槛与环境基线 — ✅ 已完成
 
 交付：
 
-- 固化本文档和决策记录。
-- 添加 `.gitignore`，覆盖运行数据、导出、token 和本地 profile override。
-- 实现最小 `cam doctor` 环境检查。
-- 记录 Vestige、Bun、Codex、Cursor、Obsidian 版本。
+- [x] 固化本文档和决策记录。
+- [x] 添加 `.gitignore`，覆盖运行数据、导出、token 和本地 profile override。
+- [x] 实现 `cam doctor` 环境检查。
+- [x] 记录 Vestige、Bun、Codex、Cursor、Obsidian 版本。
 
-退出条件：能明确报告 v1 只适合非机密记忆，并且不会误触现有 Obsidian dirty 仓库。
+**退出条件：✅ 已满足。** v1 明确限定为非机密记忆，现有 Obsidian dirty 仓库未被修改。
 
-### Phase 1：项目骨架与策略模型
-
-交付：
-
-- Bun + TypeScript 工程。
-- profile JSON schema 与路径绑定校验。
-- MemoryItem schema、错误模型和 content-free logger。
-- 敏感信息扫描器及单元测试。
-
-退出条件：非法 profile、跨项目 cwd、秘密和超长 payload 均在写入前被拒绝。
-
-### Phase 2：Vestige 运行管理
+### Phase 1：项目骨架与策略模型 — ✅ 已完成
 
 交付：
 
-- 安装并校验官方 ARM64 Vestige `v2.3.0`。
-- shared 常驻服务和 project lazy service manager。
-- 独立数据库、loopback、bearer token、lock、health check 和 20 分钟 idle stop。
-- 首次 Embedding 模型下载和离线验证。
+- [x] Bun + TypeScript 工程。
+- [x] profile JSON schema 与路径绑定校验。
+- [x] MemoryItem schema、错误模型和 content-free logger。
+- [x] 敏感信息扫描器及单元测试。
 
-退出条件：两个 project domain 并行运行且数据库互不可见；重启后可恢复检索。
+**退出条件：✅ 已满足。** 非法 profile、跨项目 cwd、秘密和超长 payload 均在写入前被拒绝。
 
-### Phase 3：Gateway MCP 核心
-
-交付：
-
-- 七个公开 MCP 工具。
-- shared + project 查询合并。
-- checkpoint、feedback、correction、forget 生命周期。
-- 入站/出站扫描、限制和无正文日志。
-
-退出条件：Cursor 与 Codex CLI 可通过同一 profile 交叉写入和召回，跨项目读取失败。
-
-### Phase 4：Obsidian 集成
+### Phase 2：Vestige 运行管理 — ✅ 已完成
 
 交付：
 
-- 安装和配置 Local REST API，并配置 Gateway 的受限发布器。
-- 创建 `Agent Memory/Inbox` 和 `Curated` 目录。
-- 自动/手动晋升、幂等 upsert、离线 spool 和补写。
-- 删除与 correction 状态同步。
+- [x] 安装并校验官方 ARM64 Vestige `v2.3.0`。
+- [x] shared 常驻服务和 project lazy service manager。
+- [x] 独立数据库、loopback、bearer token、lock、health check 和 20 分钟 idle stop。
+- [x] 首次 Embedding 模型下载和离线验证。
 
-退出条件：关闭 Obsidian 时 Vestige 写入正常；重开后只补写一次，且不修改 allowlist 外文件。
+**退出条件：✅ 已满足。** 原生临时 B 域探针已验证物理隔离、并发写入和重启持久化。
 
-### Phase 5：客户端接入
-
-交付：
-
-- Cursor 项目模板。
-- Codex CLI 项目模板。
-- Codex Desktop shared 配置。
-- Agent 工作流提示和故障排查说明。
-
-退出条件：三类客户端按预定权限工作，Desktop 无法读取任一 project domain。
-
-### Phase 6：迁移与 14 天 Pilot
+### Phase 3：Gateway MCP 核心 — ✅ 已完成
 
 交付：
 
-- Nowledge 完整导出、dry-run 报告、复核清单和 ID 映射。
-- 从 memory 与保留的历史 thread 中选择性蒸馏约 11–12 条高价值记忆；实际完成 13 条去重后的稳定记忆，不批量导入对话原文。
-- 运行质量记录：召回命中、错误记忆、误拒绝、Obsidian 补写和资源占用。
+- [x] 七个公开 MCP 工具。
+- [x] shared + project 查询合并。
+- [x] checkpoint、feedback、correction、forget 生命周期。
+- [x] 入站/出站扫描、限制和无正文日志。
 
-退出条件：连续 14 天无越权读取、秘密落盘、重复笔记或不可恢复的数据损坏。
+**退出条件：✅ 已满足。** 真实 MCP smoke test 与隔离探针均通过。
 
-### Phase 7：正式启用评审
+### Phase 4：Obsidian 集成 — ✅ 已完成
 
 交付：
 
-- 全量验收报告。
-- 受控导出/恢复演练记录。
-- Nowledge 退出主工作流的配置变更清单。
+- [x] 安装和配置 Local REST API，并配置 Gateway 的受限发布器。
+- [x] 创建 `Agent Memory/Inbox` 和 `Curated` 目录。
+- [x] 自动/手动晋升、幂等 upsert、离线 spool 和补写。
+- [x] 删除与 correction 状态同步。
 
-退出条件：非机密范围内的机器验收通过，且 14 天 pilot 完成。
+**退出条件：✅ 已满足。** loopback、Keychain 正确/错误鉴权、离线补写、幂等和 allowlist 均已验证。
+
+### Phase 5：客户端接入与使用飞轮 — ✅ 已完成
+
+交付：
+
+- [x] Cursor 项目配置与模板。
+- [x] Codex CLI 项目配置与模板。
+- [x] Codex Desktop shared 配置。
+- [x] Agent 工作流提示和故障排查说明。
+- [x] Codex 用户级 `~/.codex/AGENTS.md` 与 Cursor 项目级 always-on rule 已安装：实质任务开始有界 recall，实际采用后反馈，结束时只 checkpoint 0–3 条稳定结论。
+- [x] README 已明确 MCP 注册不会自动注入全部记忆，并记录“召回 → 使用 → feedback 排序/纠错 → checkpoint → 后续召回”的闭环和新会话生效条件。
+
+**退出条件：✅ 已满足。** 三类客户端按预定权限工作，Desktop 只绑定 shared；Prompt 规则为本机配置且被 Git 忽略，不包含 token。
+
+### Phase 6：迁移与 14 天 Pilot — 🟡 进行中
+
+交付：
+
+- [x] Nowledge 完整导出、dry-run 报告、复核清单和 ID 映射。
+- [x] 从 memory 与保留的历史 thread 中选择性蒸馏高价值记忆；实际完成 13 条去重后的稳定记忆，不批量导入对话原文。
+- [ ] 持续记录召回命中、错误记忆、误拒绝、Obsidian 补写和资源占用，直到 shared/project 都满足连续 14 天。
+
+**退出条件：⏳ 未满足时间门槛。** 当前为 2/14 个合格 UTC 日，0 严重事件；目标时间为上海时间 2026-08-19 01:20 之后。
+
+### Phase 7：正式启用评审 — 🟡 部分完成
+
+交付：
+
+- [x] 可机读验收报告已生成；当前结果为 12 PASS / 0 FAIL / 2 BLOCKED。
+- [x] 受控导出、checksum 校验和隔离恢复演练记录。
+- [x] Nowledge 退出主工作流的配置变更条件已确定：最终验收通过且回退窗口满足后执行。
+- [ ] Pilot 到期后重跑最终验收，并按条件移除 Nowledge 客户端入口。
+
+**退出条件：⏳ 尚未满足。** 机器实现项已通过，等待 Phase 6 的 14 天 Pilot 完成。
+
+### Phase 8：Cursor 历史审计可信度加固 — ✅ 已完成
+
+目标：修复 `audit-cursor` 的证据完整性、失败语义和报告契约问题。该阶段与 Phase 6 Pilot 并行完成；旧 v1 报告已被 v2 复核取代，复核过程未依据旧计数新增或调整 memory。
+
+交付：
+
+- [x] **P1 · 会话身份与证据追溯：** 使用 `(project, conversationId)` 复合唯一键，避免跨项目同名 JSONL 相互覆盖；每条证据输出可定位的 project、conversation ID、来源和证据类型。
+- [x] **P1 · 用户原文边界：** 只把可信 `<user_query>` 或明确用户输入作为偏好证据；排除 MCP 元数据、hooks、session restore、project-memory 等 Cursor 自动注入包装，并为无标签文本采用保守 fallback。
+- [x] **P1 · 完整性与失败语义：** 校验 `--root` 存在、类型正确且布局可识别；输入缺失或 JSONL 解析失败时输出 `complete/partial`、coverage 与错误摘要，默认以非零状态阻止不完整结果伪装成成功报告；仅通过显式 `--allow-partial` 放行。
+- [x] **P2 · 分层推荐契约：** 统一 `shared | project | observation` 术语；在会话去重和用户原文过滤后，按实际 `project_count`、证据质量与晋升规则计算 `recommended_layer`，不再由主题定义硬编码。
+- [x] **P2 · 安全扫描一致性：** 复用 `scanText` 的完整判定，包括 `sensitive-source` 与 `raw-output`；报告中的安全声明与实际排除规则一致。
+- [x] **P2 · 根目录项目识别：** 明确并验证 `--root` 可接受 `.cursor/projects` 总目录或单项目目录，`project_count` 不会把 transcript 目录误算为项目。
+- [x] 已补充八项回归测试，覆盖跨项目同名会话、自动注入块、缺失根目录、损坏 JSONL、partial 模式、完整 scanner 规则、零/单/多项目分层、单项目根目录和确定性输出。
+- [x] 已生成私有 Cursor audit v2，完成前后差分并更新 `docs/history-memory-review-2026-08-05.md`；复核过程未根据旧计数新增或更改 memory。
+
+**退出条件：✅ 已满足。** 八项专项回归与完整 `bun run check`（71 tests、0 fail）通过；相同输入可生成确定性报告；每条候选证据可定位到唯一 project/conversation；缺失或不完整输入不能伪装成完整成功；分层和 safety policy 的机器输出、README 与历史审计文档已统一。真实历史 v2 审计状态为 `complete`，275 个 JSONL 全部成功处理且无畸形记录。
 
 ## 14. 测试与验收标准
 
@@ -663,9 +683,10 @@ v1 只配置 shared profile，不授予机密项目数据库权限。原因是�
 
 - Phase 0–3 已完成：安全基线、profile 物理隔离、受管 Vestige、七个 Gateway MCP 工具、生命周期、扫描器和内容无关日志均通过自动化及真实 MCP smoke test；原生 Vestige 临时 B 域还实测通过跨域拒绝、shared 可见、并发写、重启持久化和彻底清理。
 - Phase 4 已完成：Obsidian 1.13.4、Local REST API、Vault allowlist、Keychain 鉴权、错误鉴权拒绝、幂等补写和离线 spool 均已验证。现有 dirty `context-infrastructure` 子仓库未被修改。
-- Phase 5 已完成：Cursor 项目配置、Codex CLI 项目配置、Codex Desktop shared 配置、Agent 工作流和故障排查文档均已安装或生成；真实 SDK 调用只暴露七个工具，shared/project 服务均绑定 loopback 且鉴权有效。
+- Phase 5 已完成：Cursor 项目配置、Codex CLI 项目配置、Codex Desktop shared 配置、Agent 工作流和故障排查文档均已安装或生成；Codex 用户级 Prompt 与 Cursor always-on rule 已接入 recall、实际使用反馈、纠错和少量 checkpoint 闭环；真实 SDK 调用只暴露七个工具，shared/project 服务均绑定 loopback 且鉴权有效。
 - Phase 6 仅剩时间门槛：Nowledge 已完成全量导出、校验、dry-run、人工决策清单和 ID 映射；现有 memory 选择性导入 1 条，并从 Codex/Nowledge 历史归档中去重蒸馏 13 条稳定记忆。shared/project Pilot 从 2026-08-05 起累计 2/14 个合格 UTC 日。
 - Phase 7 的可机读验收、应用级导出和隔离恢复演练已完成；v1 已明确限定为非机密记忆，FileVault 与 Time Machine 不再是当前验收项。Nowledge 数据和客户端入口保留用于回退，不在 30 天保留期及最终验收前删除。
+- Phase 8 已完成：Cursor 历史审计 v2 已加固会话唯一性、用户原文边界、partial/failure 语义、分层契约、安全扫描一致性和单项目根目录识别；真实历史复核为 complete，旧 v1 报告已被取代，复核未触发新的 memory 写入或调整。
 
 当前剩余主线：
 

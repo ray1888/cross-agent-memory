@@ -1,18 +1,18 @@
-# 历史记忆蒸馏与 Cursor 复读记录（2026-08-05）
+# 历史记忆蒸馏与 Cursor v2 复核记录（2026-08-05）
 
 ## 已确认的数据范围
 
 - 旧 Nowledge 导出包含 11 条 memory 和 245 条 thread。迁移器只导入 memory；245 条 thread 仅保留和计数，**没有读取正文，也不能算作已蒸馏**。
 - Codex Desktop 中可读的近期和已归档任务此前已人工复核，形成 13 条稳定记忆；另有 1 条 Nowledge memory 按迁移决策导入。
-- 本轮重新盘点 `~/.cursor/projects`：274 个 transcript 文件，其中 165 个主对话、109 个 subagent transcript，覆盖 37 个项目，解析错误为 0。
-- Cursor 主对话的用户文本是偏好证据；subagent transcript 只计入清单，不用于推断用户偏好。报告不输出原始消息。
-- 安全扫描发现 8 个对话中的 9 个疑似凭据消息块。这些消息块被排除，其余安全消息仍可参与统计；任何疑似凭据均未写入报告或 Git。
+- 本轮以 v2 契约重新盘点 `~/.cursor/projects`：275 个 JSONL，其中 166 个主对话、109 个 subagent transcript，覆盖 37 个项目；共解析 16973 条记录，失败文件和畸形记录均为 0，报告状态为 `complete`。
+- Cursor 主对话只采用可信 `<user_query>`；无标签时才采用保守的明确用户文本 fallback。MCP 元数据、hooks、session restore、project-memory 等自动注入包装被排除，共计 14 个消息块。subagent transcript 只计入清单，不用于推断用户偏好。
+- 完整 `scanText` 安全扫描（包括 `sensitive-source` 与 `raw-output`）发现 11 个对话中的 12 个敏感消息块。这些消息块被排除；任何消息原文或疑似凭据均未写入报告或 Git。
 - 不导入完整对话、一次性任务状态、原始输出、主机地址、凭据或其他敏感内容。
 
 可重复执行的审计命令：
 
 ```bash
-bun run cam audit-cursor --out ./exports/cursor-history-audit-2026-08-05.json
+bun run cam audit-cursor --out ./exports/cursor-history-audit-2026-08-05-v2.json
 ```
 
 `exports/` 是私有、被 Git 忽略的证据目录。
@@ -21,19 +21,21 @@ bun run cam audit-cursor --out ./exports/cursor-history-audit-2026-08-05.json
 
 | 候选主题 | 主对话 | 项目 | 处理结论 |
 | --- | ---: | ---: | --- |
-| 隔离 worktree | 69 | 24 | shared 已有同义记忆，不重复写入 |
-| 真实容器/产品环境验收 | 22 | 9 | shared 已有同义记忆，不重复写入 |
+| 隔离 worktree | 73 | 25 | shared 已有同义记忆，不重复写入 |
+| 真实容器/产品环境验收 | 26 | 9 | shared 已有同义记忆，不重复写入 |
 | 自主推进并交付可验证结果 | 7 | 4 | shared 已有同义记忆，不重复写入 |
-| Skill 与应用层职责边界 | 4 | 2 | 新的跨项目稳定结论，已晋升 shared |
+| Skill 与应用层职责边界 | 3 | 2 | 既有 shared 结论仍有跨项目证据支持，不重复写入 |
 | 视觉失败转成 QC 规则并重跑 | 3 | 1 | 仅一个项目，保留在 project 层 |
 | 可配置、文档飞轮、外部 API 测试替身 | 0 | 0 | 本轮严格共现证据不足；已有同义记忆不改，新增项留在 observation 层 |
 
-主题匹配采用严格共现规则，因此计数是可核验的下界，不是模型自由概括的总量。对话 ID 保存在私有报告中，便于追溯，但原文不会进入报告。
+主题匹配采用严格共现规则，因此计数是可核验的下界，不是模型自由概括的总量。v2 使用 `(project, conversationId)` 复合身份；每条命中证据在私有报告中保留 project、conversation ID、来源和证据类型，原文不会进入报告。
+
+旧 v1 报告曾给出 165 个主对话、274 个 transcript、258944 个用户字符和 8 个对话中的 9 个敏感块。该报告存在跨项目同名会话覆盖、自动注入混入、scanner 规则不完整与分层硬编码等契约缺陷，现由 v2 报告取代。v2 的 166 个主对话、136012 个可信用户字符和更高敏感块计数来自边界修正，不应与 v1 数值直接作内容增减解释。
 
 ## 既有记忆结果
 
 - 从历史 Codex/Nowledge 对话中写入 13 条稳定记忆：12 条偏好和 1 条长期主题事实，接近原计划的约 11–12 条目标。
-- 此前另有 1 条 Nowledge 记忆按迁移决策直接导入；本轮 Cursor 差分审计再新增 1 条“Skill 与应用层职责边界”决策。当前 Vestige shared 域共 15 条内容，其中 Gateway 管理的历史蒸馏记录为 14 条。
+- 此前另有 1 条 Nowledge 记忆按迁移决策直接导入；旧 Cursor 差分审计曾新增 1 条“Skill 与应用层职责边界”决策。v2 复核仍发现跨项目支持，但没有新增或修改 memory。复核前记录的 Vestige shared 域为 15 条内容，其中 Gateway 管理的历史蒸馏记录为 14 条。
 - 13 条蒸馏记忆覆盖以下长期主题：
   - 授权明确后直接推进、重要工程变更的真实环境/E2E 验证、多 Agent 协作边界和文档沉淀。
   - 可配置且可观察的产品机制、本地工具的低运维成本、生成式任务的真实产物与 QC。
@@ -50,4 +52,4 @@ bun run cam audit-cursor --out ./exports/cursor-history-audit-2026-08-05.json
 
 ## 审核结论
 
-此前“245 条 Nowledge thread 已覆盖”“历史蒸馏已全部完成”的表述不准确，现已纠正。Cursor 主对话已完成一次可重复、可追溯的全量审计；Nowledge thread 正文仍未蒸馏。后续只对新的、稳定且可复用的差分结论增量写入，不以条数为目标。
+此前“245 条 Nowledge thread 已覆盖”“历史蒸馏已全部完成”的表述不准确，现已纠正。Cursor 主对话已完成 v2 可重复、可追溯的全量审计，旧 v1 计数不再作为决策依据；Nowledge thread 正文仍未蒸馏。本次 v2 复核没有产生需要新增或调整的 memory。后续只对新的、稳定且可复用的差分结论增量写入，不以条数为目标。
