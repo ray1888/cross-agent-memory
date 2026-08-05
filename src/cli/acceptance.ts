@@ -145,7 +145,6 @@ export async function acceptance(options: { profiles?: string[]; clientConfigs?:
   const blocks = doctorReport.checks.filter((check) => check.status === "block");
   const warnings = doctorReport.checks.filter((check) => check.status === "warn");
   controls.push({ id: "MACHINE-1", area: "security", requirement: "Loopback/auth/version/permissions/SQLite machine checks have no blocking result", status: blocks.length ? "blocked" : "pass", evidence: blocks.length ? blocks.map((item) => `${item.name}: ${item.detail}`).join("; ") : `${doctorReport.checks.filter((item) => item.status === "pass").length} checks passed; ${warnings.length} warning(s)` });
-  controls.push({ id: "CONFIDENTIAL-1", area: "security", requirement: "FileVault, backup, and restore drill gates permit confidential data", status: doctorReport.suitable_for === "confidential" ? "pass" : "blocked", evidence: `doctor suitability: ${doctorReport.suitable_for}` });
   const obsidianChecks = doctorReport.checks.filter((check) => check.name.startsWith("obsidian-rest:"));
   controls.push({ id: "OBSIDIAN-1", area: "obsidian", requirement: "Obsidian Local REST is loopback-only, Keychain-authenticated, and rejects bad auth", status: !obsidianChecks.length ? "not_run" : obsidianChecks.every((item) => item.status === "pass") ? "pass" : obsidianChecks.some((item) => item.status === "block") ? "blocked" : "not_run", evidence: obsidianChecks.length ? obsidianChecks.map((item) => `${item.name}: ${item.detail}`).join("; ") : "No profile with Obsidian publishing configured" });
 

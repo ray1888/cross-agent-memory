@@ -8,7 +8,7 @@ bun run cam service status --profile shared
 bun run cam service status --profile cross-agent-memory
 ```
 
-`doctor` 的 `pass` 表示控制已验证，`warn` 表示能力降级，`block` 表示对应场景不得启用。当前机器在 FileVault 或可验证备份不满足时只允许 non-confidential pilot；不要用 profile 参数规避该限制。
+`doctor` 的 `pass` 表示控制已验证，`warn` 表示可选增强未配置，`block` 表示当前 v1 场景不得启用。v1 仅支持非机密记忆；FileVault 与 Time Machine 检查只提供未来扩展参考，不影响 v1 验收。不要用 profile 参数绕过 confidential profile 的保护。
 
 ## 服务与端口
 

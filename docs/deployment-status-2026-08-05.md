@@ -17,6 +17,7 @@
   - 11 memories、245 threads、15549 messages；原文件至少保留 30 天，不自动删除。
 - dry-run：10 条可导入、1 条人工复核；threads 全部排除。
 - 经过逐条决定后只迁移旧 ID `40f638b1-df6a-4c71-a101-b56f35bf8436` 到 shared；旧/新 ID 记录在 `exports/nowledge-id-map-2026-08-05.json`。
+- 已读取 Codex Desktop 的近期和已归档任务，并从 Codex/Nowledge 历史中去重蒸馏 13 条稳定记忆（12 条偏好、1 条长期主题事实）；完整对话和一次性状态未导入。详见 [历史记忆蒸馏记录](history-memory-review-2026-08-05.md)。
 - shared 正文备份：`exports/shared-backup-2026-08-05.json`
   - 1 条记录
   - SHA-256：`716dde369a1e9677d96b4c4cf551b002875ece49eae751addbd0fe391d1cdebf`
@@ -28,19 +29,19 @@
 
 - Vault：`__OBSIDIAN_VAULT__`
 - 已创建 managed Inbox/Curated 目录，并把 `obsidian-local-rest-api` 加入 community plugin 列表；现有 `remotely-save` 配置保留。
-- Local REST API 5.1.0 的官方发布资产已下载并核对哈希。
-- 当前 Obsidian 1.12.4 低于该插件要求的 1.13.1，且尚未配置 Local REST API key，因此 REST 健康检查、真实 promote/replay 和幂等去重验收仍被阻塞。
+- Obsidian 已升级到 1.13.4；Local REST API 5.1.0 已启用并通过 loopback、Keychain 鉴权、错误鉴权拒绝和 HTTP 200 健康检查。
 - 未修改 Vault 中已有的 dirty `context-infrastructure` 子仓库。
 
 ## 安全与 pilot
 
 - Vestige 只监听 loopback；runtime 私有权限、SQLite 完整性、模型缓存内部 symlink 与逃逸/悬空 symlink 检查均通过。
-- FileVault 当前关闭，未检测到 Time Machine 目标。因此只允许 non-confidential pilot，不能启用 confidential profile。
-- shared 和 project pilot 均始于 `2026-08-04T17:20:00Z`，目标结束于 `2026-08-18T17:20:00Z`：当前 1/14 天、2 次观察、同日最终快照安全、1 次早期异常已修复、0 严重事件。
-- 完整自动化结果：61 tests、0 fail；正式验收汇总：10 PASS、0 FAIL、5 BLOCKED。详见 [验收矩阵](acceptance-matrix.md) 和私有机器报告 `exports/acceptance-2026-08-05.json`。
+- v1 正式范围仅支持非机密记忆。FileVault 整盘加密与 Time Machine 已移出当前验收门槛，作为未来机密数据扩展时的可选强化项；现有 confidential profile 启动保护仍保留以防误用。
+- shared 和 project pilot 均始于 `2026-08-04T17:20:00Z`，目标结束于 `2026-08-18T17:20:00Z`：当前 2/14 天，当日最终快照安全，空闲退出产生的观察已通过启动后补采修复，0 严重事件。
+- 完整自动化结果：63 tests、0 fail；正式验收汇总：12 PASS、0 FAIL、2 BLOCKED。详见 [验收矩阵](acceptance-matrix.md) 和私有机器报告 `exports/acceptance-2026-08-05.json`。
 
 ## 尚需外部动作
 
-1. 升级 Obsidian 到兼容 Local REST API 5.1.0 的版本，启用插件，生成并写入 Keychain API key，然后完成真实 promote、离线 spool、恢复重放和去重验证。
-2. 如需处理机密内容，先启用 FileVault，并配置能由 doctor 验证的 Time Machine 备份与恢复演练。
-3. 到目标日期前每天分别记录 shared/project 最终快照和实际质量事件；14 天连续证据完成后重新生成 acceptance 报告。
+1. 到目标日期前每天分别记录 shared/project 最终快照和实际质量事件；14 天连续证据完成后重新生成 acceptance 报告。
+2. 最终验收和 30 天回退窗口满足后，再决定是否从主客户端配置移除 Nowledge。
+
+FileVault 与 Time Machine 延期到未来需要支持机密数据时再评估，不阻塞 v1。

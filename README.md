@@ -11,7 +11,7 @@ bun install
 bun run cam doctor
 ```
 
-本机 FileVault 或备份不满足门槛时，`doctor` 会把环境限定为 `non-confidential-pilot`。不要用 `--confidential` 绕过这个结论；Gateway 会在启动时再次检查。
+v1 的正式范围仅包含非机密记忆；不要把凭据、密钥、隐私原文或其他不可重建的敏感资料写入系统。FileVault 与 Time Machine 不属于 v1 验收门槛，后续需要扩展到机密数据时再单独评审。Gateway 仍保留 confidential profile 的防误用保护。
 
 ## 创建 profile
 

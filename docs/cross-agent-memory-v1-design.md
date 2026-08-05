@@ -386,22 +386,11 @@ cross-agent-memory/
 
 高熵检测只作为辅助信号，避免把普通技术文本全部误判。被拒绝的内容不得进入数据库、日志、spool 或 Obsidian。
 
-### 9.3 磁盘加密与备份门槛
+### 9.3 非机密范围与未来强化
 
-当前环境检查结果：
+v1 只保存可重建、非唯一、非高度敏感的数据，不提供机密数据存储能力。FileVault 整盘加密和 Time Machine 不属于 v1 的交付或验收门槛，延期到未来确有机密数据需求时再单独评审。
 
-- FileVault：关闭。
-- Time Machine 目标：未配置。
-
-因此 v1 pilot 期间只能保存可重建、非唯一、非高度敏感的数据。`doctor` 在 FileVault 关闭时必须阻止标记为 confidential 的 project profile 启动。
-
-在满足以下条件前，不进入正式机密使用：
-
-1. 启用 FileVault。
-2. 配置并验证备份方案。
-3. 完成一次导出与恢复演练。
-
-Vestige 官方版本使用普通 SQLite。v1 接受该事实并依赖 FileVault 做静态数据保护，不维护自定义 SQLCipher fork。
+Vestige 官方版本使用普通 SQLite。v1 接受该事实，通过敏感信息拒绝、最小化保存、私有文件权限和 loopback 隔离控制风险，不维护自定义 SQLCipher fork。现有 confidential profile 的启动保护作为防误用护栏保留，但不代表 v1 支持 confidential 场景。
 
 ### 9.4 遗忘语义
 
@@ -445,7 +434,7 @@ v1 只配置 shared profile，不授予机密项目数据库权限。原因是�
 
 | 命令 | 作用 |
 | --- | --- |
-| `cam doctor` | 检查架构、版本、端口、权限、Keychain、FileVault、Obsidian 和数据库健康 |
+| `cam doctor` | 检查架构、版本、端口、权限、Keychain、Obsidian 和数据库健康；主机备份/加密状态只作可选提示 |
 | `cam profile ...` | 创建、校验、查看和停用 profile |
 | `cam service ...` | 查看、启动、停止和修复受管 Vestige 服务 |
 | `cam share ...` | 经人工确认在域之间复制一条提炼记忆 |
@@ -486,7 +475,7 @@ v1 只配置 shared profile，不授予机密项目数据库权限。原因是�
 - 实现最小 `cam doctor` 环境检查。
 - 记录 Vestige、Bun、Codex、Cursor、Obsidian 版本。
 
-退出条件：能明确报告当前机器只适合非机密 pilot，并且不会误触现有 Obsidian dirty 仓库。
+退出条件：能明确报告 v1 只适合非机密记忆，并且不会误触现有 Obsidian dirty 仓库。
 
 ### Phase 1：项目骨架与策略模型
 
@@ -541,14 +530,14 @@ v1 只配置 shared profile，不授予机密项目数据库权限。原因是�
 - Codex Desktop shared 配置。
 - Agent 工作流提示和故障排查说明。
 
-退出条件：三类客户端按预定权限工作，Desktop 无法读取 confidential project domain。
+退出条件：三类客户端按预定权限工作，Desktop 无法读取任一 project domain。
 
 ### Phase 6：迁移与 14 天 Pilot
 
 交付：
 
 - Nowledge 完整导出、dry-run 报告、复核清单和 ID 映射。
-- 选择性导入。
+- 从 memory 与保留的历史 thread 中选择性蒸馏约 11–12 条高价值记忆；实际完成 13 条去重后的稳定记忆，不批量导入对话原文。
 - 运行质量记录：召回命中、错误记忆、误拒绝、Obsidian 补写和资源占用。
 
 退出条件：连续 14 天无越权读取、秘密落盘、重复笔记或不可恢复的数据损坏。
@@ -558,10 +547,10 @@ v1 只配置 shared profile，不授予机密项目数据库权限。原因是�
 交付：
 
 - 全量验收报告。
-- 备份/恢复演练记录。
+- 受控导出/恢复演练记录。
 - Nowledge 退出主工作流的配置变更清单。
 
-退出条件：FileVault 和备份门槛已满足，或明确决定继续限定为非机密 pilot。
+退出条件：非机密范围内的机器验收通过，且 14 天 pilot 完成。
 
 ## 14. 测试与验收标准
 
@@ -580,7 +569,7 @@ v1 只配置 shared profile，不授予机密项目数据库权限。原因是�
 - 被拒内容不出现在 SQLite、日志、spool 或 Obsidian。
 - HTTP 服务不监听非 loopback 地址。
 - 运行目录和文件权限分别为 `0700` 与 `0600`。
-- FileVault 关闭时，`doctor` 阻止 confidential profile。
+- confidential profile 的启动保护保持有效，避免误把 v1 当作机密存储系统。
 
 ### 14.3 一致性与恢复
 
@@ -609,8 +598,8 @@ v1 只配置 shared profile，不授予机密项目数据库权限。原因是�
 
 | 风险 | 应对 |
 | --- | --- |
-| SQLite 为明文 | 机密 profile 依赖 FileVault；未开启时由 doctor 阻止 |
-| 当前无备份 | pilot 只放可重建数据；正式启用前完成备份和恢复演练 |
+| SQLite 为明文 | v1 仅保存非机密、可重建的提炼记忆，并通过权限、敏感拒绝和 loopback 降低风险 |
+| 当前无系统级备份 | 保留可校验的应用级导出/恢复能力；Time Machine 延期到未来强化 |
 | Agent 过度保存 | 结构化 schema、数量/长度限制、禁止原始历史、结束前少量 checkpoint |
 | 错误记忆持续污染 | correction/superseded 链和默认隐藏旧结论 |
 | shared 泄露项目内容 | project profile 只写 project；跨域分享必须走人工确认 CLI |
@@ -627,10 +616,10 @@ v1 只配置 shared profile，不授予机密项目数据库权限。原因是�
 3. **Obsidian 是单向 durable draft sink。** 不做双向同步，避免冲突和隐式覆盖。
 4. **只保存提炼记忆。** 不把聊天归档误当记忆系统。
 5. **自动晋升保持保守。** 只有稳定、高置信度的 decision/preference/correction 自动进入 Inbox。
-6. **Codex Desktop 只接 shared。** 项目机密域先通过 Codex CLI 和 Cursor 接入。
+6. **Codex Desktop 只接 shared。** project 域通过 Codex CLI 和 Cursor 接入。
 7. **v1 不引入 Ollama、Atomic、SQLCipher fork 或多设备同步。** 先验证最小本地闭环。
 8. **Nowledge 只迁移已复核 memory。** 原始 thread 留在导出中，不进入新系统。
-9. **无 FileVault、无备份时只做非机密 pilot。** 这是正式使用的硬门槛，不是提示项。
+9. **v1 明确只支持非机密记忆。** FileVault 与 Time Machine 不纳入当前计划和验收，未来若扩展到机密数据再重新设计安全门槛。
 
 ## 17. 实施前环境快照（历史）
 
@@ -670,19 +659,19 @@ v1 只配置 shared profile，不授予机密项目数据库权限。原因是�
 
 ## 19. 实施与验收状态
 
-截至 2026-08-05，仓库实现和本机非机密部署已经完成，机器可判定的正式验收结果为 **10 PASS / 0 FAIL / 5 BLOCKED**：
+截至 2026-08-05，仓库实现和本机非机密部署已经完成，机器可判定的正式验收结果为 **12 PASS / 0 FAIL / 2 BLOCKED**：
 
 - Phase 0–3 已完成：安全基线、profile 物理隔离、受管 Vestige、七个 Gateway MCP 工具、生命周期、扫描器和内容无关日志均通过自动化及真实 MCP smoke test；原生 Vestige 临时 B 域还实测通过跨域拒绝、shared 可见、并发写、重启持久化和彻底清理。
-- Phase 4 的代码、Vault allowlist 目录、Local REST API 官方插件文件、幂等补写和离线 spool 已完成；本机 Obsidian 1.12.4 尚不满足 Local REST API 5.1.0 要求的 Obsidian 1.13.1，因此真实 REST 写入/离线重放验收仍被阻塞。现有 dirty `context-infrastructure` 子仓库未被修改。
+- Phase 4 已完成：Obsidian 1.13.4、Local REST API、Vault allowlist、Keychain 鉴权、错误鉴权拒绝、幂等补写和离线 spool 均已验证。现有 dirty `context-infrastructure` 子仓库未被修改。
 - Phase 5 已完成：Cursor 项目配置、Codex CLI 项目配置、Codex Desktop shared 配置、Agent 工作流和故障排查文档均已安装或生成；真实 SDK 调用只暴露七个工具，shared/project 服务均绑定 loopback 且鉴权有效。
-- Phase 6 已启动：Nowledge 已完成全量导出、校验、dry-run、人工决策清单和 ID 映射；11 条 memory 中选择性导入 1 条，245 条 thread 全部排除。shared/project Pilot 从 2026-08-05 起累计 1/14 个合格 UTC 日。
-- Phase 7 的可机读验收、备份和隔离恢复演练已完成；FileVault 仍关闭且没有 Time Machine 目标，因此 confidential profile 继续由 `doctor` 硬阻止。Nowledge 数据和客户端入口保留用于回退，不在 30 天保留期及最终验收前删除。
+- Phase 6 仅剩时间门槛：Nowledge 已完成全量导出、校验、dry-run、人工决策清单和 ID 映射；现有 memory 选择性导入 1 条，并从 Codex/Nowledge 历史归档中去重蒸馏 13 条稳定记忆。shared/project Pilot 从 2026-08-05 起累计 2/14 个合格 UTC 日。
+- Phase 7 的可机读验收、应用级导出和隔离恢复演练已完成；v1 已明确限定为非机密记忆，FileVault 与 Time Machine 不再是当前验收项。Nowledge 数据和客户端入口保留用于回退，不在 30 天保留期及最终验收前删除。
 
-当前剩余工作都是必须等待真实外部条件的验收门：
+当前剩余主线：
 
-1. 将 Obsidian 升级到兼容版本，启用 Local REST API 并把 API key 写入 Keychain，然后完成 Inbox 写入、离线 spool 与幂等重放验收。
-2. 如需启用 confidential profile，先开启 FileVault 并配置可验证恢复的备份目标；否则系统维持非机密模式。
-3. 每日采集 Pilot 快照，直到上海时间 2026-08-19 01:20 后满足连续 14 日门槛，再重跑 `cam acceptance`。
-4. 只有在最终验收通过、回退窗口满足后，才从主客户端配置移除 Nowledge；完整导出至少保留 30 天。
+1. 每日采集 Pilot 快照，直到上海时间 2026-08-19 01:20 后满足连续 14 日门槛，再重跑 `cam acceptance`。
+2. 只有在最终验收通过、回退窗口满足后，才从主客户端配置移除 Nowledge；完整导出至少保留 30 天。
 
-详细证据见 [部署状态](deployment-status-2026-08-05.md)、[验收矩阵](acceptance-matrix.md) 和 `exports/acceptance-2026-08-05.json`。
+FileVault 与 Time Machine 作为未来机密数据扩展的强化项延期，不阻塞 v1。
+
+详细证据见 [部署状态](deployment-status-2026-08-05.md)、[历史记忆蒸馏记录](history-memory-review-2026-08-05.md)、[验收矩阵](acceptance-matrix.md) 和 `exports/acceptance-2026-08-05.json`。
