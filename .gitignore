@@ -1,0 +1,20 @@
+node_modules/
+.DS_Store
+coverage/
+dist/
+*.log
+*.pem
+*.key
+*.token
+.env
+.env.*
+!.env.example
+config/profiles/*.json
+config/profiles/*.local.*
+/exports/
+/runtime/
+
+# Local agent/editor wiring contains machine-specific absolute paths.
+/.codex/
+/.cursor/
+/.omc/

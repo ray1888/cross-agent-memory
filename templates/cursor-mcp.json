@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "cross-agent-memory": {
+      "command": "bun",
+      "args": [
+        "__REPO_ROOT__/src/gateway/main.ts",
+        "--profile",
+        "__PROFILE__",
+        "--source-agent",
+        "cursor",
+        "--cwd",
+        "__PROJECT_ROOT__"
+      ],
+      "env": {
+        "CAM_OBSIDIAN_REST_URL": "https://127.0.0.1:27124",
+        "CAM_OBSIDIAN_KEYCHAIN_ACCOUNT": "obsidian-local-rest",
+        "CAM_OBSIDIAN_CA_CERT_PATH": "__RUNTIME_ROOT__/config/obsidian-local-rest-ca.pem"
+      }
+    }
+  }
+}

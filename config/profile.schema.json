@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local.cross-agent-memory/profile.schema.json",
+  "title": "Cross-Agent Memory profile",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "id", "type", "confidential", "vestige", "allowedAgents", "allowCloudAgents"],
+  "properties": {
+    "version": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,62}$" },
+    "type": { "enum": ["shared", "project"] },
+    "confidential": { "type": "boolean" },
+    "approvedRoots": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "vestige": {
+      "type": "object", "additionalProperties": false,
+      "required": ["port", "tokenKeychainAccount"],
+      "properties": {
+        "port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "tokenKeychainAccount": { "type": "string", "minLength": 1 }
+      }
+    },
+    "sharedVestige": {
+      "type": "object", "additionalProperties": false,
+      "required": ["port", "tokenKeychainAccount"],
+      "properties": {
+        "port": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "tokenKeychainAccount": { "type": "string", "minLength": 1 }
+      }
+    },
+    "obsidian": {
+      "type": "object", "additionalProperties": false,
+      "required": ["inboxPath", "readOnlyAllowlist"],
+      "properties": {
+        "inboxPath": { "type": "string", "pattern": "^Agent Memory/Inbox/" },
+        "readOnlyAllowlist": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+      }
+    },
+    "allowedAgents": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+    "allowCloudAgents": { "type": "boolean", "description": "Explicit declaration that this profile may be processed by cloud-hosted agents." }
+  },
+  "allOf": [
+    { "if": { "properties": { "type": { "const": "project" } } }, "then": { "required": ["approvedRoots", "sharedVestige"] } },
+    {
+      "if": { "properties": { "type": { "const": "shared" } } },
+      "then": {
+        "allOf": [
+          { "not": { "required": ["approvedRoots"] } },
+          { "properties": { "confidential": { "const": false } } }
+        ]
+      }
+    }
+  ]
+}
