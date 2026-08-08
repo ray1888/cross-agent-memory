@@ -10,7 +10,10 @@ export const memoryItemSchema = z.object({
   replaces_id: z.string().uuid().optional(),
 }).strict();
 
-export const checkpointSchema = z.object({ items: z.array(memoryItemSchema).min(1).max(10) }).strict()
+export const checkpointSchema = z.object({
+  items: z.array(memoryItemSchema).min(1).max(10),
+  target: z.enum(["project", "shared"]).optional(),
+}).strict()
   .superRefine(({ items }, ctx) => {
     const total = items.reduce((n, item) => n + item.statement.length + (item.evidence?.length ?? 0), 0);
     if (total > 6000) ctx.addIssue({ code: "custom", path: ["items"], message: "checkpoint exceeds 6000 characters" });

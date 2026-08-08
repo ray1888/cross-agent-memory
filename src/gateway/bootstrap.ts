@@ -41,7 +41,7 @@ export async function createMemoryService(profile: Profile, sourceAgent: string,
     const managed = { name: "shared", port: own.port, dataDir: join(runtimeRoot, "domains", "shared", "vestige") };
     const ensureAvailable = () => ensureVestigeService(managed, own.tokenKeychainAccount);
     await ensureAvailable();
-    const service = new MemoryService(profile, [{ name: "shared", backend: new VestigeClient(own.port, token, { ensureAvailable }), registry: new Registry(registryPath("shared")), writable: true, priority: 0 }], publisher, spool, sourceAgent);
+    const service = new MemoryService(profile, [{ name: "shared", scope: "shared", profile: "shared", backend: new VestigeClient(own.port, token, { ensureAvailable }), registry: new Registry(registryPath("shared")), writable: true, priority: 0 }], publisher, spool, sourceAgent);
     await service.flushPending();
     return service;
   }
@@ -53,8 +53,8 @@ export async function createMemoryService(profile: Profile, sourceAgent: string,
   const ensureSharedAvailable = () => ensureVestigeService(sharedManaged, shared.tokenKeychainAccount);
   await Promise.all([ensureOwnAvailable(), ensureSharedAvailable()]);
   const service = new MemoryService(profile, [
-    { name: profile.id, backend: new VestigeClient(own.port, ownToken, { onActivity: () => touchVestigeService(profile.id), ensureAvailable: ensureOwnAvailable }), registry: new Registry(registryPath("project", profile.id)), writable: true, priority: 0.05 },
-    { name: "shared", backend: new VestigeClient(shared.port, sharedToken, { ensureAvailable: ensureSharedAvailable }), registry: new Registry(registryPath("shared")), writable: false, priority: 0 },
+    { name: profile.id, scope: "project", profile: profile.id, backend: new VestigeClient(own.port, ownToken, { onActivity: () => touchVestigeService(profile.id), ensureAvailable: ensureOwnAvailable }), registry: new Registry(registryPath("project", profile.id)), writable: true, priority: 0.05 },
+    { name: "shared", scope: "shared", profile: "shared", backend: new VestigeClient(shared.port, sharedToken, { ensureAvailable: ensureSharedAvailable }), registry: new Registry(registryPath("shared")), writable: false, priority: 0 },
   ], publisher, spool, sourceAgent);
   await service.flushPending();
   return service;

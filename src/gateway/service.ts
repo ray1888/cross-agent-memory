@@ -9,8 +9,9 @@ import { audit } from "../runtime/logger";
 import { encodeContent, joinRecord, Registry } from "../runtime/registry";
 import type { MemoryBackend, VestigeMemory } from "../vestige/types";
 
-type Domain = { name: string; backend: MemoryBackend; registry: Registry; writable: boolean; priority: number };
-type RecallResult = { id: string; profile: string; kind: string; statement: string; score: number; confidence: string; stability: string; updated_at: string };
+export type MemoryScope = "project" | "shared";
+export type MemoryDomain = { name: string; backend: MemoryBackend; registry: Registry; writable: boolean; priority: number; scope?: MemoryScope; profile?: string };
+type RecallResult = { id: string; profile: string; scope: MemoryScope; kind: string; statement: string; score: number; confidence: string; stability: string; updated_at: string };
 
 const RECALL_BRIEF_MAX_CHARS = 240;
 const RECALL_SUMMARY_MAX_CHARS = 700;
@@ -20,22 +21,27 @@ function normalizedRecallContent(statement: string): string {
 }
 
 export class MemoryService {
-  constructor(private profile: Profile, private domains: Domain[], private publisher: KnowledgePublisher, private spool: Spool, private sourceAgent: string, private auditEvent: typeof audit = audit) {}
-  private writable(): Domain { const domain = this.domains.find((d) => d.writable); if (!domain) throw new CamError("NO_WRITABLE_DOMAIN", "Profile has no writable domain"); return domain; }
-  private domainFor(id: string, writable = false): Domain {
+  constructor(private profile: Profile, private domains: MemoryDomain[], private publisher: KnowledgePublisher, private spool: Spool, private sourceAgent: string, private auditEvent: typeof audit = audit) {}
+  private writable(target?: MemoryScope): MemoryDomain {
+    const domain = this.domains.find((d) => d.writable && (!target || d.scope === target));
+    if (!domain) throw new CamError("NO_WRITABLE_DOMAIN", target ? `Profile has no writable ${target} domain` : "Profile has no writable domain");
+    return domain;
+  }
+  private domainFor(id: string, writable = false): MemoryDomain {
     const domain = this.domains.find((d) => (!writable || d.writable) && !!d.registry.get(id));
     if (!domain) throw new CamError(writable ? "MEMORY_NOT_WRITABLE" : "MEMORY_NOT_FOUND", `Memory is not available in ${writable ? "the writable" : "an approved"} domain: ${id}`);
     return domain;
   }
-  private async full(domain: Domain, id: string): Promise<MemoryRecord> {
+  private async full(domain: MemoryDomain, id: string): Promise<MemoryRecord> {
     const row = domain.registry.get(id); if (!row) throw new CamError("MEMORY_NOT_FOUND", `Memory not found: ${id}`);
     const node = (await domain.backend.get([id]))[0]; if (!node?.content) throw new CamError("MEMORY_NOT_FOUND", `Memory content not found: ${id}`);
     const record = joinRecord(row, node.content); assertSafeMemory(record); return record;
   }
 
   async checkpoint(input: unknown): Promise<{ created: Array<{ id: string; promoted: boolean }> }> {
-    const { items } = checkpointSchema.parse(input); items.forEach(assertSafeMemory);
-    const domain = this.writable(), created: Array<{ id: string; promoted: boolean }> = [];
+    const { items, target } = checkpointSchema.parse(input); items.forEach(assertSafeMemory);
+    const domain = this.writable(target), domainProfile = domain.profile ?? this.profile.id;
+    const created: Array<{ id: string; promoted: boolean }> = [];
     for (const item of items) {
       let replacementWasPromoted = false;
       if (item.replaces_id) {
@@ -43,8 +49,8 @@ export class MemoryService {
         if (!old || old.status !== "active") throw new CamError("INVALID_REPLACEMENT", `replaces_id must be active in profile ${this.profile.id}`);
         replacementWasPromoted = old.promoted === 1;
       }
-      const id = await domain.backend.ingest(encodeContent(item), { kind: item.kind, profile: this.profile.id, sourceAgent: this.sourceAgent });
-      domain.registry.add(id, this.profile.id, this.sourceAgent, item);
+      const id = await domain.backend.ingest(encodeContent(item), { kind: item.kind, profile: domainProfile, sourceAgent: this.sourceAgent });
+      domain.registry.add(id, domainProfile, this.sourceAgent, item);
       if (item.replaces_id) domain.registry.supersede(item.replaces_id);
       const promote = shouldAutoPromote(item) || replacementWasPromoted;
       if (promote) { const record = await this.full(domain, id); await publishOrSpool(this.publisher, this.spool, "upsert", record); domain.registry.setPromoted(id, true); }
@@ -66,7 +72,7 @@ export class MemoryService {
     for (const { domain, nodes } of batches) for (const node of nodes) {
       const row = domain.registry.get(node.id); if (!row || row.status !== "active" || !node.content) continue;
       const record = joinRecord(row, node.content); assertSafeMemory(record);
-      found.push({ id: node.id, profile: row.profile, kind: row.kind, statement: record.statement.slice(0, detail === "brief" ? RECALL_BRIEF_MAX_CHARS : RECALL_SUMMARY_MAX_CHARS), score: (node.score ?? 0) + domain.priority, confidence: row.confidence, stability: row.stability, updated_at: row.updated_at });
+      found.push({ id: node.id, profile: row.profile, scope: domain.scope ?? (domain.name === "shared" ? "shared" : "project"), kind: row.kind, statement: record.statement.slice(0, detail === "brief" ? RECALL_BRIEF_MAX_CHARS : RECALL_SUMMARY_MAX_CHARS), score: (node.score ?? 0) + domain.priority, confidence: row.confidence, stability: row.stability, updated_at: row.updated_at });
     }
     const uniqueMemories: RecallResult[] = [];
     const seenContent = new Set<string>();
@@ -113,38 +119,43 @@ export class MemoryService {
     if (verdict !== "incorrect") { await domain.backend.feedback(id, verdict); this.auditEvent({ profile: this.profile.id, operation: "feedback", result: "ok", memory_id: id }); return { id, verdict }; }
     if (!replacement) throw new CamError("REPLACEMENT_REQUIRED", "incorrect feedback requires a replacement memory");
     const parsed = memoryItemSchema.parse({ ...(replacement as object), replaces_id: id, kind: (replacement as any).kind ?? "correction" });
-    return { id, verdict, ...(await this.checkpoint({ items: [parsed] })) };
+    return { id, verdict, ...(await this.checkpoint({ items: [parsed], ...(domain.scope ? { target: domain.scope } : {}) })) };
   }
 
   async forget(ids: string[], confirm: boolean): Promise<Record<string, unknown>> {
     if (!confirm) throw new CamError("CONFIRM_REQUIRED", "memory_forget requires confirm=true");
     if (ids.length < 1 || ids.length > 20) throw new CamError("INVALID_IDS", "ids must contain 1 to 20 IDs");
-    const domain = this.writable();
-    ids.forEach((id) => this.domainFor(id, true));
-    const records = new Map((await Promise.all(ids.map((id) => this.full(domain, id)))).map((record) => [record.id, record]));
-    const deletion = await domain.backend.delete(ids);
+    const domains = new Map<MemoryDomain, string[]>();
+    for (const id of ids) { const domain = this.domainFor(id, true); domains.set(domain, [...(domains.get(domain) ?? []), id]); }
+    const records = new Map<string, MemoryRecord>();
+    const deleted: string[] = [], failed: string[] = [];
+    for (const [domain, domainIds] of domains) {
+      for (const record of await Promise.all(domainIds.map((id) => this.full(domain, id)))) records.set(record.id, record);
+      const result = await domain.backend.delete(domainIds); deleted.push(...result.deleted); failed.push(...result.failed);
+    }
     let exactRemaining: string[];
-    try { exactRemaining = (await domain.backend.get(deletion.deleted)).map((node) => node.id); }
-    catch { exactRemaining = [...deletion.deleted]; }
+    try { exactRemaining = (await Promise.all([...domains].map(async ([domain, domainIds]) => (await domain.backend.get(domainIds.filter((id) => deleted.includes(id)))).map((node) => node.id)))).flat(); }
+    catch { exactRemaining = [...deleted]; }
     const hybridRemaining: string[] = [];
-    for (const id of deletion.deleted) {
+    for (const id of deleted) {
       const record = records.get(id);
       if (!record) { hybridRemaining.push(id); continue; }
       try {
-        const recalled = await domain.backend.recall(record.statement.slice(0, 500), 30);
+        const recalled = await this.domainFor(id, true).backend.recall(record.statement.slice(0, 500), 30);
         if (recalled.some((node) => node.id === id)) hybridRemaining.push(id);
       } catch { hybridRemaining.push(id); }
     }
     const unverified = [...new Set([...exactRemaining, ...hybridRemaining])];
-    const verifiedDeleted = deletion.deleted.filter((id) => !unverified.includes(id));
-    const vestige = { deleted: verifiedDeleted, failed: [...new Set([...deletion.failed, ...unverified])], reported_deleted: deletion.deleted };
+    const verifiedDeleted = deleted.filter((id) => !unverified.includes(id));
+    const vestige = { deleted: verifiedDeleted, failed: [...new Set([...failed, ...unverified])], reported_deleted: deleted };
     const obsidianDeleted: string[] = [], obsidianFailed: string[] = [];
     for (const id of verifiedDeleted) {
-      this.spool.remove(this.profile.id, id);
-      try { await this.publisher.delete(this.profile.id, id); obsidianDeleted.push(id); }
-      catch { this.spool.put(this.profile.id, id, "delete"); obsidianFailed.push(id); }
+      const record = records.get(id)!;
+      this.spool.remove(record.profile, id);
+      try { await this.publisher.delete(record.profile, id); obsidianDeleted.push(id); }
+      catch { this.spool.put(record.profile, id, "delete"); obsidianFailed.push(id); }
     }
-    domain.registry.remove(verifiedDeleted);
+    for (const [domain, domainIds] of domains) domain.registry.remove(domainIds.filter((id) => verifiedDeleted.includes(id)));
     const result = vestige.failed.length || obsidianFailed.length ? "partial" : "ok";
     this.auditEvent({ profile: this.profile.id, operation: "forget", result, count: ids.length });
     return { vestige, verification: { by_id_remaining: exactRemaining, hybrid_recall_remaining: hybridRemaining, passed: unverified.length === 0 }, obsidian: { deleted: obsidianDeleted, failed: obsidianFailed }, spool: { removed: verifiedDeleted.filter((id) => !obsidianFailed.includes(id)), delete_queued: obsidianFailed }, cache: { invalidated: verifiedDeleted, implementation: "no persistent recall cache" }, registry: { deleted: verifiedDeleted, retained_for_retry: unverified }, curated_references_may_remain: true, complete: result === "ok" };
@@ -157,7 +168,7 @@ export class MemoryService {
         if (entry.operation === "delete") {
           await this.publisher.delete(entry.profile, entry.memory_id);
         } else {
-          let domain: Domain;
+          let domain: MemoryDomain;
           try { domain = this.domainFor(entry.memory_id); }
           catch {
             this.spool.remove(entry.profile, entry.memory_id, entry.operation);

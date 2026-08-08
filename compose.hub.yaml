@@ -1,0 +1,37 @@
+name: cross-agent-memory-hub
+
+services:
+  memory-hub:
+    # Vestige 2.3.0 publishes a Linux x86_64 binary only.
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: deploy/hub/Dockerfile
+    image: cross-agent-memory-hub:local
+    restart: unless-stopped
+    init: true
+    environment:
+      CAM_HUB_HOST: 0.0.0.0
+      CAM_HUB_PORT: 8787
+      CAM_HUB_PUBLIC_URL: ${CAM_HUB_PUBLIC_URL:?set CAM_HUB_PUBLIC_URL in the Hub env file}
+      CAM_HUB_DATA_ROOT: /data
+      CAM_RUNTIME_ROOT: /data/runtime
+      CAM_MODEL_CACHE_ROOT: /models
+      CAM_SECRET_DIR: /data/secrets
+    ports:
+      - "${CAM_HUB_BIND_ADDRESS:-127.0.0.1}:${CAM_HUB_HTTP_PORT:-8787}:8787"
+    volumes:
+      - cam-hub-data:/data
+      - cam-hub-models:/models
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r=await fetch('http://127.0.0.1:8787/healthz');process.exit(r.ok?0:1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  cam-hub-data:
+  cam-hub-models:

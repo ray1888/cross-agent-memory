@@ -114,6 +114,25 @@ curl http://127.0.0.1:8787/healthz
 
 Obsidian 仍运行在个人电脑上，不随服务端容器启动。当前 Docker profile 未配置 Obsidian，因此远程 MCP 会正常读写机器记忆，但不会发布 Obsidian 草稿；后续如需同步，应单独设计受认证的同步链路，而不是把桌面 Local REST 端口暴露到家庭网络。
 
+### 多用户 Hub（独立功能分支）
+
+`compose.hub.yaml` 是按账号隔离的家庭服务器版本。登录会话只用于控制 API；客户端 PAT 只用于 MCP 数据面。PAT 识别用户，64 位随机 Space URL 选择该用户的 client/project，二者必须同时匹配。每个用户有独立 shared namespace，每个 user + client + project 有独立 project namespace，底层目录、Vestige 进程和凭据均物理隔离。
+
+```bash
+cp deploy/hub/.env.example .env.hub
+# 编辑 .env.hub，填写反向代理对外提供的 HTTPS 地址
+docker compose --env-file .env.hub -f compose.hub.yaml build
+docker compose --env-file .env.hub -f compose.hub.yaml up -d
+
+# 仅管理员在服务器内创建邀请；原始邀请 token 只显示这一次
+docker compose --env-file .env.hub -f compose.hub.yaml \
+  exec memory-hub bun src/hub/admin.ts invite --hours 72
+```
+
+注册、登录后，依次用 session Bearer 调用 `POST /api/v1/pats`、`POST /api/v1/clients`、`POST /api/v1/projects` 和 `POST /api/v1/spaces`。创建 Space 的响应会同时返回 Codex TOML 与 Cursor JSON；之后也可用 `GET /api/v1/onboarding/<space-id>` 重新获取配置。原始 PAT 只在创建响应出现一次，服务端仅保存 Argon2id 密码摘要及 token 的 SHA-256 摘要，不要把 PAT 写入版本库。
+
+Hub 默认最多同时运行 32 个 namespace，并在空闲 20 分钟后回收进程；数据仍保留在 `cam-hub-data` volume。MCP 暴露 recall/get/checkpoint/feedback/forget，不暴露跨域 promote；写 shared 必须由 agent 在 checkpoint 中显式使用 `target=shared`。公网使用时应由 HTTPS 反向代理终止 TLS，Hub 端口继续只绑定 loopback 或可信私网地址。完整边界、接口和后续迁移方案见 [Hub v1 设计](docs/cross-agent-memory-hub-v1-design.md)。
+
 ## 管理命令
 
 ```bash
