@@ -38,20 +38,23 @@ export async function createMemoryService(profile: Profile, sourceAgent: string,
   if (profile.type === "shared") {
     const own = endpoint(profile, "own");
     const token = readSecret(own.tokenKeychainAccount);
-    await ensureVestigeService({ name: "shared", port: own.port, dataDir: join(runtimeRoot, "domains", "shared", "vestige") }, own.tokenKeychainAccount);
-    const service = new MemoryService(profile, [{ name: "shared", backend: new VestigeClient(own.port, token), registry: new Registry(registryPath("shared")), writable: true, priority: 0 }], publisher, spool, sourceAgent);
+    const managed = { name: "shared", port: own.port, dataDir: join(runtimeRoot, "domains", "shared", "vestige") };
+    const ensureAvailable = () => ensureVestigeService(managed, own.tokenKeychainAccount);
+    await ensureAvailable();
+    const service = new MemoryService(profile, [{ name: "shared", backend: new VestigeClient(own.port, token, { ensureAvailable }), registry: new Registry(registryPath("shared")), writable: true, priority: 0 }], publisher, spool, sourceAgent);
     await service.flushPending();
     return service;
   }
   const own = endpoint(profile, "own"), shared = endpoint(profile, "shared");
   const ownToken = readSecret(own.tokenKeychainAccount), sharedToken = readSecret(shared.tokenKeychainAccount);
-  await Promise.all([
-    ensureVestigeService({ name: profile.id, port: own.port, dataDir: join(runtimeRoot, "domains", "projects", profile.id, "vestige") }, own.tokenKeychainAccount),
-    ensureVestigeService({ name: "shared", port: shared.port, dataDir: join(runtimeRoot, "domains", "shared", "vestige") }, shared.tokenKeychainAccount),
-  ]);
+  const ownManaged = { name: profile.id, port: own.port, dataDir: join(runtimeRoot, "domains", "projects", profile.id, "vestige") };
+  const sharedManaged = { name: "shared", port: shared.port, dataDir: join(runtimeRoot, "domains", "shared", "vestige") };
+  const ensureOwnAvailable = () => ensureVestigeService(ownManaged, own.tokenKeychainAccount);
+  const ensureSharedAvailable = () => ensureVestigeService(sharedManaged, shared.tokenKeychainAccount);
+  await Promise.all([ensureOwnAvailable(), ensureSharedAvailable()]);
   const service = new MemoryService(profile, [
-    { name: profile.id, backend: new VestigeClient(own.port, ownToken, () => touchVestigeService(profile.id)), registry: new Registry(registryPath("project", profile.id)), writable: true, priority: 0.05 },
-    { name: "shared", backend: new VestigeClient(shared.port, sharedToken), registry: new Registry(registryPath("shared")), writable: false, priority: 0 },
+    { name: profile.id, backend: new VestigeClient(own.port, ownToken, { onActivity: () => touchVestigeService(profile.id), ensureAvailable: ensureOwnAvailable }), registry: new Registry(registryPath("project", profile.id)), writable: true, priority: 0.05 },
+    { name: "shared", backend: new VestigeClient(shared.port, sharedToken, { ensureAvailable: ensureSharedAvailable }), registry: new Registry(registryPath("shared")), writable: false, priority: 0 },
   ], publisher, spool, sourceAgent);
   await service.flushPending();
   return service;

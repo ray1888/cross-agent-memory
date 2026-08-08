@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "host": "0.0.0.0",
+  "port": 8787,
+  "routes": [
+    {
+      "path": "/mcp/shared",
+      "profile": "profiles/shared.json",
+      "sourceAgent": "remote-shared",
+      "cwd": "/app",
+      "tokenAccount": "gateway-shared"
+    },
+    {
+      "path": "/mcp/cross-agent-memory",
+      "profile": "profiles/cross-agent-memory.json",
+      "sourceAgent": "remote-cross-agent-memory",
+      "cwd": "/app",
+      "tokenAccount": "gateway-cross-agent-memory"
+    }
+  ]
+}

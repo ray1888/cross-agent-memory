@@ -13,6 +13,8 @@ config/profiles/*.json
 config/profiles/*.local.*
 /exports/
 /runtime/
+/deploy/docker/secrets/*
+!/deploy/docker/secrets/.gitkeep
 
 # Local agent/editor wiring contains machine-specific absolute paths.
 /.codex/

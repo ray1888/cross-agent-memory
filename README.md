@@ -87,6 +87,33 @@ export CAM_OBSIDIAN_CA_CERT_PATH="$HOME/Library/Application Support/CrossAgentMe
 
 Keychain account 的 service 固定为 `CrossAgentMemory`。只配置 Local REST 实际启用的 loopback URL；不要绑定公网地址。API 不可用时，Vestige 写入仍成功，spool 只保存 profile、memory ID、操作和重试元数据，后续调用会幂等补写。
 
+## Docker / 家庭服务器
+
+仓库提供一个 Linux 容器入口，在同一服务中暴露彼此隔离的 shared 与 `cross-agent-memory` 两个 Memory MCP。Vestige 数据和模型缓存分别持久化；服务端使用 Docker secret 文件，不依赖 macOS Keychain。默认只监听服务器自身的 `127.0.0.1:8787`。
+
+当前 `vestige-mcp-server 2.3.0` 只发布 Linux x86_64 二进制，因此 Compose 将镜像固定为 `linux/amd64`。x86_64 家庭服务器可原生运行；Apple Silicon 可通过 Docker 模拟用于验证，但 ARM64 Linux 服务器需要等待上游发布对应二进制或自行构建 Vestige，不能把当前镜像视为原生 ARM64 服务。
+
+```bash
+bun run docker:init
+docker compose build
+docker compose up -d
+docker compose ps
+curl http://127.0.0.1:8787/healthz
+```
+
+两个远程入口分别是：
+
+- `http://SERVER:8787/mcp/shared`
+- `http://SERVER:8787/mcp/cross-agent-memory`
+
+客户端必须携带对应的 `Authorization: Bearer ...`，token 位于 `deploy/docker/secrets/gateway-shared` 和 `deploy/docker/secrets/gateway-cross-agent-memory`。这些文件已被 Git 和 Docker build context 排除；只通过安全通道复制到客户端，不要粘贴进配置仓库、聊天或日志。重跑 `bun run docker:init` 会保留已有 token。
+
+如需让局域网或 Tailscale 客户端直连，可在服务器的 `.env` 中设置 `CAM_BIND_ADDRESS` 为服务器在该私网中的地址；不要把未加 TLS 的 8787 端口直接暴露到互联网。公网接入应在前面放置 HTTPS 反向代理，并继续保留每条路由的 Bearer 认证。
+
+运行数据保存在 Compose volume `cam-data`，模型缓存保存在可重建的 `cam-models`。迁移服务器时必须备份前者；后者可以重新下载。默认容器配置位于 `deploy/docker/config/`，新增项目时应创建独立 profile、Vestige 端口、gateway token 和 MCP 路由，不能复用另一个项目的数据域。
+
+Obsidian 仍运行在个人电脑上，不随服务端容器启动。当前 Docker profile 未配置 Obsidian，因此远程 MCP 会正常读写机器记忆，但不会发布 Obsidian 草稿；后续如需同步，应单独设计受认证的同步链路，而不是把桌面 Local REST 端口暴露到家庭网络。
+
 ## 管理命令
 
 ```bash

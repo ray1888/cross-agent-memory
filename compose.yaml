@@ -1,0 +1,49 @@
+name: cross-agent-memory
+
+services:
+  memory:
+    # Vestige 2.3.0 currently publishes Linux x86_64, but not Linux ARM64.
+    platform: linux/amd64
+    build:
+      context: .
+    image: cross-agent-memory:local
+    restart: unless-stopped
+    init: true
+    environment:
+      CAM_RUNTIME_ROOT: /data
+      CAM_MODEL_CACHE_ROOT: /models
+      CAM_SECRET_DIR: /run/secrets
+      CAM_SERVER_CONFIG: /config/server.json
+    ports:
+      - "${CAM_BIND_ADDRESS:-127.0.0.1}:${CAM_HTTP_PORT:-8787}:8787"
+    volumes:
+      - cam-data:/data
+      - cam-models:/models
+      - ./deploy/docker/config:/config:ro
+    secrets:
+      - vestige-shared
+      - vestige-cross-agent-memory
+      - gateway-shared
+      - gateway-cross-agent-memory
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const response = await fetch('http://127.0.0.1:8787/healthz'); process.exit(response.ok ? 0 : 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  cam-data:
+  cam-models:
+
+secrets:
+  vestige-shared:
+    file: ./deploy/docker/secrets/vestige-shared
+  vestige-cross-agent-memory:
+    file: ./deploy/docker/secrets/vestige-cross-agent-memory
+  gateway-shared:
+    file: ./deploy/docker/secrets/gateway-shared
+  gateway-cross-agent-memory:
+    file: ./deploy/docker/secrets/gateway-cross-agent-memory

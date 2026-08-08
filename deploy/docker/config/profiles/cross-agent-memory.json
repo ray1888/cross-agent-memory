@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "cross-agent-memory",
+  "type": "project",
+  "confidential": false,
+  "approvedRoots": ["/app"],
+  "vestige": {
+    "port": 43111,
+    "tokenKeychainAccount": "vestige-cross-agent-memory"
+  },
+  "sharedVestige": {
+    "port": 43110,
+    "tokenKeychainAccount": "vestige-shared"
+  },
+  "allowedAgents": ["remote-cross-agent-memory"],
+  "allowCloudAgents": false
+}

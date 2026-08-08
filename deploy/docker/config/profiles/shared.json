@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "shared",
+  "type": "shared",
+  "confidential": false,
+  "vestige": {
+    "port": 43110,
+    "tokenKeychainAccount": "vestige-shared"
+  },
+  "allowedAgents": ["remote-shared"],
+  "allowCloudAgents": false
+}

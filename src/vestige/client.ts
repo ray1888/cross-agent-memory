@@ -3,6 +3,18 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { CamError } from "../errors";
 import type { MemoryBackend, VestigeMemory } from "./types";
 
+type ToolResult = { content?: Array<{ type: string; text?: string }>; isError?: boolean };
+type VestigeConnection = {
+  callTool(request: { name: string; arguments: Record<string, unknown> }): Promise<ToolResult>;
+  close(): Promise<void>;
+};
+
+export type VestigeClientOptions = {
+  onActivity?: () => void;
+  ensureAvailable?: () => Promise<unknown>;
+  connect?: () => Promise<VestigeConnection>;
+};
+
 function jsonResult(result: { content?: Array<{ type: string; text?: string }>; isError?: boolean }): any {
   const text = result.content?.find((part) => part.type === "text")?.text;
   if (!text) throw new CamError("VESTIGE_PROTOCOL", "Vestige returned no JSON text");
@@ -32,26 +44,36 @@ export function normalizeVestigeMemories(value: unknown): VestigeMemory[] {
 }
 
 export class VestigeClient implements MemoryBackend {
-  private client?: Client;
-  private transport?: StreamableHTTPClientTransport;
-  private connecting?: Promise<Client>;
-  constructor(private readonly port: number, private readonly token: string, private readonly onActivity?: () => void) {}
+  private connection?: VestigeConnection;
+  private connecting?: Promise<VestigeConnection>;
+  private recovering?: Promise<void>;
+  constructor(private readonly port: number, private readonly token: string, private readonly options: VestigeClientOptions = {}) {}
 
-  private async connected(): Promise<Client> {
-    if (this.client) return this.client;
-    if (this.connecting) return this.connecting;
+  private async defaultConnect(): Promise<VestigeConnection> {
     const client = new Client({ name: "cross-agent-memory", version: "0.1.0" });
     const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${this.port}/mcp`), {
       requestInit: { headers: { Authorization: `Bearer ${this.token}` } },
     });
-    this.transport = transport;
+    try { await client.connect(transport); }
+    catch (cause) {
+      try { await transport.close(); } catch {}
+      throw cause;
+    }
+    return {
+      callTool: async (request) => await client.callTool(request) as ToolResult,
+      close: async () => { await transport.close(); },
+    };
+  }
+
+  private async connected(): Promise<VestigeConnection> {
+    if (this.connection) return this.connection;
+    if (this.connecting) return this.connecting;
     this.connecting = (async () => {
       try {
-        await client.connect(transport);
-        this.client = client;
-        return client;
+        const connection = await (this.options.connect?.() ?? this.defaultConnect());
+        this.connection = connection;
+        return connection;
       } catch (cause) {
-        if (this.transport === transport) this.transport = undefined;
         throw new CamError("VESTIGE_UNAVAILABLE", `Vestige is unavailable on loopback port ${this.port}`, { cause });
       }
     })();
@@ -59,10 +81,42 @@ export class VestigeClient implements MemoryBackend {
     finally { this.connecting = undefined; }
   }
 
+  private async invalidate(connection: VestigeConnection): Promise<void> {
+    if (this.connection !== connection) return;
+    this.connection = undefined;
+    try { await connection.close(); } catch {}
+  }
+
+  private async callOnce(name: string, args: Record<string, unknown>): Promise<any> {
+    const connection = await this.connected();
+    let result: ToolResult;
+    try { result = await connection.callTool({ name, arguments: args }); }
+    catch (cause) {
+      await this.invalidate(connection);
+      throw new CamError("VESTIGE_UNAVAILABLE", `Vestige connection was lost on loopback port ${this.port}`, { cause });
+    }
+    return jsonResult(result);
+  }
+
+  private async recover(): Promise<void> {
+    if (!this.options.ensureAvailable) return;
+    if (!this.recovering) {
+      this.recovering = (async () => { await this.options.ensureAvailable!(); })();
+    }
+    const recovery = this.recovering;
+    try { await recovery; }
+    finally { if (this.recovering === recovery) this.recovering = undefined; }
+  }
+
   private async call(name: string, args: Record<string, unknown>): Promise<any> {
-    this.onActivity?.();
-    const client = await this.connected();
-    return jsonResult(await client.callTool({ name, arguments: args }) as any);
+    this.options.onActivity?.();
+    try { return await this.callOnce(name, args); }
+    catch (error) {
+      if (!(error instanceof CamError) || error.code !== "VESTIGE_UNAVAILABLE" || !this.options.ensureAvailable) throw error;
+      await this.recover();
+      this.options.onActivity?.();
+      return await this.callOnce(name, args);
+    }
   }
 
   async ingest(content: string, metadata: { kind: string; profile: string; sourceAgent: string }): Promise<string> {
@@ -104,8 +158,8 @@ export class VestigeClient implements MemoryBackend {
   async status(): Promise<Record<string, unknown>> { return await this.call("memory_status", {}); }
   async close(): Promise<void> {
     try { await this.connecting; } catch {}
-    await this.transport?.close();
-    this.client = undefined;
-    this.transport = undefined;
+    const connection = this.connection;
+    this.connection = undefined;
+    if (connection) await connection.close();
   }
 }

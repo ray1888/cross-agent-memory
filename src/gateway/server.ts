@@ -33,5 +33,21 @@ export function buildServer(service: MemoryService): McpServer {
 }
 
 export async function runStdioServer(service: MemoryService): Promise<void> {
-  await buildServer(service).connect(new StdioServerTransport());
+  const server = buildServer(service);
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+
+  // MCP connect() resolves after setup. Keep Bun alive for the lifetime of the
+  // parent stdio session, then close the server cleanly when the client exits.
+  await new Promise<void>((resolve) => {
+    const finish = () => {
+      process.stdin.off("end", finish);
+      process.stdin.off("close", finish);
+      resolve();
+    };
+    process.stdin.once("end", finish);
+    process.stdin.once("close", finish);
+    process.stdin.resume();
+  });
+  await server.close();
 }

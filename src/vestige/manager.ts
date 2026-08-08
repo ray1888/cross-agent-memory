@@ -124,7 +124,7 @@ export async function ensureVestigeService(service: ManagedService, tokenKeychai
     if (service.name !== "shared") { touchVestigeService(service.name); ensureIdleWatcher(service); }
     return "running";
   }
-  if (!existsSync(binary)) throw new CamError("VESTIGE_NOT_INSTALLED", "Pinned Vestige 2.3.0 ARM64 binary is missing; run bun install and approve its official postinstall");
+  if (!existsSync(binary)) throw new CamError("VESTIGE_NOT_INSTALLED", "Pinned Vestige 2.3.0 binary for this platform is missing; run bun install and approve its official postinstall");
   ensurePrivateDir(service.dataDir);
   ensurePrivateDir(join(runtimeRoot, "logs"));
   ensurePrivateDir(dirname(pidPath)); ensurePrivateDir(dirname(lockPath));
