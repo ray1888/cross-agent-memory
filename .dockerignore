@@ -9,6 +9,7 @@ exports
 runtime
 deploy/docker/secrets/*
 !.gitkeep
+deploy/hub/.env
 .env
 .env.*
 !.env.example

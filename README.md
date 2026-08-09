@@ -112,7 +112,59 @@ curl http://127.0.0.1:8787/healthz
 
 运行数据保存在 Compose volume `cam-data`，模型缓存保存在可重建的 `cam-models`。迁移服务器时必须备份前者；后者可以重新下载。默认容器配置位于 `deploy/docker/config/`，新增项目时应创建独立 profile、Vestige 端口、gateway token 和 MCP 路由，不能复用另一个项目的数据域。
 
-Obsidian 仍运行在个人电脑上，不随服务端容器启动。当前 Docker profile 未配置 Obsidian，因此远程 MCP 会正常读写机器记忆，但不会发布 Obsidian 草稿；后续如需同步，应单独设计受认证的同步链路，而不是把桌面 Local REST 端口暴露到家庭网络。
+Obsidian 仍运行在个人电脑上，不随服务端容器启动。服务端 Hub 是 Memory 真源；本地 `cam obsidian` 使用客户端自己的 PAT 按精确 ID 拉取条目，再原子写入本机 Vault。它不需要 Obsidian 插件、MCP、Local REST API 或官方 Obsidian CLI，也不会把桌面端口暴露到家庭网络。
+
+先在 macOS/Linux shell 或 Windows PowerShell 中把 PAT 放入环境变量，再配置一次本地投影。配置文件只记录环境变量名，不保存 PAT：
+
+```bash
+export CAM_HUB_PAT_CODEX="<PAT>" # PowerShell: $env:CAM_HUB_PAT_CODEX = "<PAT>"
+bun run cam obsidian configure \
+  --profile cross-agent-memory \
+  --endpoint http://SERVER_LAN_IP:8787/mcp/v1/spaces/SPACE_ID_64_HEX \
+  --vault "/absolute/path/to/your/Vault" \
+  --token-env CAM_HUB_PAT_CODEX
+
+bun run cam obsidian status --profile cross-agent-memory
+bun run cam obsidian publish --profile cross-agent-memory <memory-uuid> [more-memory-uuid...]
+```
+
+Hub 中符合自动发布标准的 checkpoint 会返回 `publish_recommended: true` 和 `promoted: false`，表示机器记忆已经保存、但本地 Markdown 尚未写入。把响应中的 ID 交给 `cam obsidian publish` 后才完成投影。当前是显式、按 ID 的单向投影；Hub 删除或纠正条目不会后台删除已有本地笔记，整理或删除旧笔记仍由用户在 Obsidian 中完成。
+
+### 多用户 Hub（独立功能分支）
+
+`compose.hub.yaml` 是按账号隔离的家庭服务器版本。登录会话只用于控制 API；客户端 PAT 只用于 MCP 数据面。PAT 识别用户，64 位随机 Space URL 选择该用户的 client/project，二者必须同时匹配。每个用户有独立 shared namespace，每个 user + client + project 有独立 project namespace，底层目录、Vestige 进程和凭据均物理隔离。
+
+```bash
+cp deploy/hub/.env.example .env.hub
+# 编辑 .env.hub，把 192.168.1.10 换成家庭服务器的固定局域网地址
+docker compose --env-file .env.hub -f compose.hub.yaml build
+docker compose --env-file .env.hub -f compose.hub.yaml up -d
+curl http://SERVER_LAN_IP:8787/healthz
+
+# 仅管理员在服务器内创建邀请；原始邀请 token 只显示这一次
+docker compose --env-file .env.hub -f compose.hub.yaml \
+  exec memory-hub bun src/hub/admin.ts invite --hours 72
+```
+
+家庭服务器只需运行 Hub 容器，不需要安装或启动 Codex、Cursor。两款桌面客户端都运行在笔记本上，直接连接 `http://SERVER_LAN_IP:8787/mcp/v1/spaces/<opaque-space-id>`。同一可信局域网内可以直接使用 HTTP；不要把 8787 映射到公网，也不要在不可信 Wi-Fi 上直连。需要跨互联网访问时再增加 HTTPS 反向代理或私网隧道。
+
+注册、登录后，依次用 session Bearer 调用 `POST /api/v1/pats`、`POST /api/v1/clients`、`POST /api/v1/projects` 和 `POST /api/v1/spaces`。建议给 `codex` 和 `cursor` 分别创建 PAT；PAT 确定用户 namespace，Space URL 确定 client/project namespace，二者必须同时匹配。创建 Space 的响应会同时返回 Codex TOML、Cursor JSON 和该客户端专属的环境变量名，例如 `CAM_HUB_PAT_CODEX` 或 `CAM_HUB_PAT_CURSOR`；之后也可用 `GET /api/v1/onboarding/<space-id>` 重新获取配置。原始 PAT 只在创建响应出现一次，服务端仅保存 Argon2id 密码摘要及 token 的 SHA-256 摘要，不要把 PAT 写入版本库。
+
+在 macOS 上，GUI 应用通常不会继承终端当前会话里的环境变量。可在不把 token 写进 shell 历史的情况下分别注入，然后完全退出并重开对应应用：
+
+```bash
+read -rs "CAM_PAT?Codex PAT: " && echo
+launchctl setenv CAM_HUB_PAT_CODEX "$CAM_PAT"
+unset CAM_PAT
+
+read -rs "CAM_PAT?Cursor PAT: " && echo
+launchctl setenv CAM_HUB_PAT_CURSOR "$CAM_PAT"
+unset CAM_PAT
+```
+
+把 onboarding 返回的 Codex TOML 合并到 `~/.codex/config.toml`；Codex 桌面版、CLI 和 IDE 扩展共用这份配置。把 Cursor JSON 合并到项目级 `.cursor/mcp.json`（或用户级 `~/.cursor/mcp.json`）。配置中只保存环境变量名，不保存 PAT 明文。重启客户端后，通过 MCP 工具列表或一次 `memory_recall` 验证连接。
+
+Hub 默认最多同时运行 32 个 namespace，并在空闲 20 分钟后回收进程；数据仍保留在 `cam-hub-data` volume。MCP 暴露 recall/get/checkpoint/feedback/forget/status，不暴露跨域 promote；写 shared 必须由 agent 在 checkpoint 中显式使用 `target=shared`。公网或其他不可信网络使用时应由 HTTPS 反向代理终止 TLS，Hub 端口继续只绑定 loopback 或可信私网地址。完整边界、接口和后续迁移方案见 [Hub v1 设计](docs/cross-agent-memory-hub-v1-design.md)。
 
 ## 管理命令
 

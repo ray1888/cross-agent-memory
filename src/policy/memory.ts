@@ -10,7 +10,10 @@ export const memoryItemSchema = z.object({
   replaces_id: z.string().uuid().optional(),
 }).strict();
 
-export const checkpointSchema = z.object({ items: z.array(memoryItemSchema).min(1).max(10) }).strict()
+export const checkpointSchema = z.object({
+  items: z.array(memoryItemSchema).min(1).max(10),
+  target: z.enum(["project", "shared"]).optional(),
+}).strict()
   .superRefine(({ items }, ctx) => {
     const total = items.reduce((n, item) => n + item.statement.length + (item.evidence?.length ?? 0), 0);
     if (total > 6000) ctx.addIssue({ code: "custom", path: ["items"], message: "checkpoint exceeds 6000 characters" });
@@ -18,15 +21,16 @@ export const checkpointSchema = z.object({ items: z.array(memoryItemSchema).min(
 
 export type MemoryItem = z.infer<typeof memoryItemSchema>;
 export type MemoryKind = MemoryItem["kind"];
-export type MemoryRecord = MemoryItem & {
-  id: string;
-  profile: string;
-  source_agent: string;
-  status: "active" | "superseded";
-  created_at: string;
-  updated_at: string;
-  origin?: { profile: string; id: string };
-};
+export const memoryRecordSchema = memoryItemSchema.extend({
+  id: z.string().uuid(),
+  profile: z.string().min(1),
+  source_agent: z.string().min(1),
+  status: z.enum(["active", "superseded"]),
+  created_at: z.iso.datetime(),
+  updated_at: z.iso.datetime(),
+  origin: z.object({ profile: z.string().min(1), id: z.string().uuid() }).strict().optional(),
+}).strict();
+export type MemoryRecord = z.infer<typeof memoryRecordSchema>;
 
 export function shouldAutoPromote(item: MemoryItem): boolean {
   return item.stability === "stable" && item.confidence === "high" && ["decision", "preference", "correction"].includes(item.kind);

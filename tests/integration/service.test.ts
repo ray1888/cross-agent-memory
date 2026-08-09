@@ -184,6 +184,28 @@ describe("memory service boundaries", () => {
     expect(JSON.stringify(f.spool.list())).not.toContain(stableDecision.statement);
   });
 
+  test("defers Hub publishing without reporting a note as promoted", async () => {
+    const f = fixture("project-hub-deferred");
+    const service = new MemoryService(
+      f.profile,
+      [{ name: f.profile.id, backend: f.backend, registry: f.registry, writable: true, priority: 0.1 }],
+      f.publisher,
+      f.spool,
+      "test",
+      () => {},
+      { deferredPublishing: true },
+    );
+
+    const result = await service.checkpoint({ items: [stableDecision] });
+    const created = result.created[0]!;
+
+    expect(created.promoted).toBeFalse();
+    expect(created.publish_recommended).toBeTrue();
+    expect(f.registry.get(created.id)?.promoted).toBe(0);
+    expect(f.publisher.applied).toEqual([]);
+    expect(f.spool.count(f.profile.id)).toBe(0);
+  });
+
   test("rejects sensitive content before it reaches any backend, registry, spool, publisher, or audit log", async () => {
     const root = mkdtempSync(join(tmpdir(), "cam-sensitive-")); roots.push(root);
     const backend = new FakeBackend();

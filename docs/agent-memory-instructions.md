@@ -11,7 +11,7 @@
    - 无帮助但并非事实错误：`unhelpful`
    - 内容错误：`incorrect`，并同时给出完整 replacement。旧条目会被 supersede，而不是静默覆盖。
 4. 在形成可复用结论时，或任务结束前，用 `memory_checkpoint` 保存少量结构化结论。每次最多 10 条，通常 1–3 条即可。
-5. 需要把高价值条目变为人工可整理知识时，调用 `memory_promote`。Obsidian 离线不影响 Vestige 写入；系统会记录无正文重试项。
+5. 本地 Gateway profile 可用 `memory_promote` 把高价值条目变为人工可整理知识。Hosted Hub 不暴露该工具；当 checkpoint 返回 `publish_recommended: true` 时，机器记忆已经保存，但仍需在个人电脑运行 `cam obsidian publish --profile <profile> <id...>` 才会写入 Vault。
 6. 只有用户明确要求永久删除时才调用 `memory_forget`，并传入 `confirm=true`。删除只允许发生在当前可写域；人工 Curated 文档中的引用可能仍需人工清理。
 
 ## 什么可以 checkpoint
@@ -38,4 +38,6 @@
 
 ## Obsidian 的边界
 
-Gateway 只写 profile 配置的 Inbox，只读配置的 Curated allowlist；不会扫描整个 Vault。自动晋升只适用于 `stable + high confidence` 的 decision、preference、correction，其他内容需显式 `memory_promote`。Vestige 是机器记忆真源，Obsidian 是人工维护层，不做双向同步。
+本地 Gateway 只写 profile 配置的 Inbox，只读配置的 Curated allowlist；不会扫描整个 Vault。自动晋升只适用于 `stable + high confidence` 的 decision、preference、correction，其他内容需显式 `memory_promote`。
+
+Hosted Hub 模式下，Hub 是机器记忆真源，个人电脑上的 `cam obsidian` 按精确 ID 读取并把 Markdown 原子写入配置的 `Agent Memory/Inbox/<profile>`。PAT 只从指定环境变量读取，投影配置不保存 token。这个路径不依赖 Obsidian MCP、插件、Local REST API 或官方 CLI，因此 Windows 和 macOS 使用同一套命令；Obsidian 甚至不必在写入时运行。当前不做后台全量同步或双向同步，Hub 删除/纠正也不会自动清理旧的本地笔记。

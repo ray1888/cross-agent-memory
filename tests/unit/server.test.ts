@@ -25,4 +25,14 @@ describe("MCP surface", () => {
     await client.close();
     await server.close();
   });
+
+  test("omits local-only promotion from the hosted surface", async () => {
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const server = buildServer({} as MemoryService, { hosted: true });
+    const client = new Client({ name: "hosted-contract-test", version: "1.0.0" });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(MEMORY_TOOL_NAMES.filter((name) => name !== "memory_promote"));
+    await client.close();
+    await server.close();
+  });
 });
