@@ -21,15 +21,16 @@ export const checkpointSchema = z.object({
 
 export type MemoryItem = z.infer<typeof memoryItemSchema>;
 export type MemoryKind = MemoryItem["kind"];
-export type MemoryRecord = MemoryItem & {
-  id: string;
-  profile: string;
-  source_agent: string;
-  status: "active" | "superseded";
-  created_at: string;
-  updated_at: string;
-  origin?: { profile: string; id: string };
-};
+export const memoryRecordSchema = memoryItemSchema.extend({
+  id: z.string().uuid(),
+  profile: z.string().min(1),
+  source_agent: z.string().min(1),
+  status: z.enum(["active", "superseded"]),
+  created_at: z.iso.datetime(),
+  updated_at: z.iso.datetime(),
+  origin: z.object({ profile: z.string().min(1), id: z.string().uuid() }).strict().optional(),
+}).strict();
+export type MemoryRecord = z.infer<typeof memoryRecordSchema>;
 
 export function shouldAutoPromote(item: MemoryItem): boolean {
   return item.stability === "stable" && item.confidence === "high" && ["decision", "preference", "correction"].includes(item.kind);

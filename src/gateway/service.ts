@@ -12,6 +12,7 @@ import type { MemoryBackend, VestigeMemory } from "../vestige/types";
 export type MemoryScope = "project" | "shared";
 export type MemoryDomain = { name: string; backend: MemoryBackend; registry: Registry; writable: boolean; priority: number; scope?: MemoryScope; profile?: string };
 type RecallResult = { id: string; profile: string; scope: MemoryScope; kind: string; statement: string; score: number; confidence: string; stability: string; updated_at: string };
+type CheckpointResult = { id: string; promoted: boolean; publish_recommended?: boolean };
 
 const RECALL_BRIEF_MAX_CHARS = 240;
 const RECALL_SUMMARY_MAX_CHARS = 700;
@@ -21,7 +22,7 @@ function normalizedRecallContent(statement: string): string {
 }
 
 export class MemoryService {
-  constructor(private profile: Profile, private domains: MemoryDomain[], private publisher: KnowledgePublisher, private spool: Spool, private sourceAgent: string, private auditEvent: typeof audit = audit) {}
+  constructor(private profile: Profile, private domains: MemoryDomain[], private publisher: KnowledgePublisher, private spool: Spool, private sourceAgent: string, private auditEvent: typeof audit = audit, private options: { deferredPublishing?: boolean } = {}) {}
   private writable(target?: MemoryScope): MemoryDomain {
     const domain = this.domains.find((d) => d.writable && (!target || d.scope === target));
     if (!domain) throw new CamError("NO_WRITABLE_DOMAIN", target ? `Profile has no writable ${target} domain` : "Profile has no writable domain");
@@ -38,10 +39,10 @@ export class MemoryService {
     const record = joinRecord(row, node.content); assertSafeMemory(record); return record;
   }
 
-  async checkpoint(input: unknown): Promise<{ created: Array<{ id: string; promoted: boolean }> }> {
+  async checkpoint(input: unknown): Promise<{ created: CheckpointResult[] }> {
     const { items, target } = checkpointSchema.parse(input); items.forEach(assertSafeMemory);
     const domain = this.writable(target), domainProfile = domain.profile ?? this.profile.id;
-    const created: Array<{ id: string; promoted: boolean }> = [];
+    const created: CheckpointResult[] = [];
     for (const item of items) {
       let replacementWasPromoted = false;
       if (item.replaces_id) {
@@ -53,9 +54,9 @@ export class MemoryService {
       domain.registry.add(id, domainProfile, this.sourceAgent, item);
       if (item.replaces_id) domain.registry.supersede(item.replaces_id);
       const promote = shouldAutoPromote(item) || replacementWasPromoted;
-      if (promote) { const record = await this.full(domain, id); await publishOrSpool(this.publisher, this.spool, "upsert", record); domain.registry.setPromoted(id, true); }
-      if (item.replaces_id && replacementWasPromoted) { const old = await this.full(domain, item.replaces_id); await publishOrSpool(this.publisher, this.spool, "supersede", old); }
-      created.push({ id, promoted: promote });
+      if (promote && !this.options.deferredPublishing) { const record = await this.full(domain, id); await publishOrSpool(this.publisher, this.spool, "upsert", record); domain.registry.setPromoted(id, true); }
+      if (item.replaces_id && replacementWasPromoted && !this.options.deferredPublishing) { const old = await this.full(domain, item.replaces_id); await publishOrSpool(this.publisher, this.spool, "supersede", old); }
+      created.push(this.options.deferredPublishing && promote ? { id, promoted: false, publish_recommended: true } : { id, promoted: promote });
     }
     this.auditEvent({ profile: this.profile.id, operation: "checkpoint", result: "ok", count: created.length });
     return { created };

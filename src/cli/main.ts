@@ -23,8 +23,54 @@ import { acceptance } from "./acceptance";
 import { runRealIsolationProbe } from "./real-probe";
 import { auditCursorHistory } from "./cursor-audit";
 import { homedir } from "node:os";
+import { configureObsidianProjection, loadObsidianProjection, projectionConfigPath, publishObsidianProjection } from "../obsidian/local";
 
 const program = new Command().name("cam").description("Cross-Agent Memory administration").version("0.1.0");
+
+const obsidian = program.command("obsidian").description("Project Hub memories into a local Obsidian Vault");
+obsidian.command("configure")
+  .requiredOption("--profile <id>")
+  .requiredOption("--endpoint <url>", "Hub MCP space URL")
+  .requiredOption("--vault <path>", "absolute path to the local Vault")
+  .option("--inbox <path>", "Vault-relative managed Inbox")
+  .requiredOption("--token-env <name>", "environment variable containing the Hub PAT")
+  .option("--source-agent <name>", "Hub client identity", "cam-obsidian")
+  .option("--force", "replace an existing projection config")
+  .action((options) => {
+    const result = configureObsidianProjection({
+      version: 1,
+      profile: options.profile,
+      endpoint: options.endpoint,
+      vault: resolve(options.vault),
+      inbox: options.inbox ?? `Agent Memory/Inbox/${options.profile}`,
+      tokenEnv: options.tokenEnv,
+      sourceAgent: options.sourceAgent,
+    }, !!options.force);
+    process.stdout.write(JSON.stringify({ configured: result.config.profile, config: result.path, token_stored: false }, null, 2) + "\n");
+  });
+obsidian.command("publish")
+  .description("Fetch exact memory IDs from Hub and write managed Markdown notes")
+  .requiredOption("--profile <id>")
+  .argument("<ids...>", "one to twenty memory UUIDs")
+  .action(async (ids, options) => {
+    const published = await publishObsidianProjection(options.profile, ids);
+    process.stdout.write(JSON.stringify({ published }, null, 2) + "\n");
+  });
+obsidian.command("status")
+  .requiredOption("--profile <id>")
+  .action((options) => {
+    const config = loadObsidianProjection(options.profile);
+    process.stdout.write(JSON.stringify({
+      profile: config.profile,
+      config: projectionConfigPath(config.profile),
+      vault: config.vault,
+      vault_available: existsSync(config.vault),
+      inbox: config.inbox,
+      token_env: config.tokenEnv,
+      token_available: !!process.env[config.tokenEnv],
+      obsidian_cli_required: false,
+    }, null, 2) + "\n");
+  });
 
 program.command("audit-cursor")
   .description("Inventory Cursor transcripts and emit redacted, evidence-linked memory themes")

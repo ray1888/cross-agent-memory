@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, platform } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import { CamError } from "./errors";
@@ -33,7 +33,12 @@ export const profileSchema = z.object({
 });
 
 export type Profile = z.infer<typeof profileSchema>;
-export const runtimeRoot = process.env.CAM_RUNTIME_ROOT ?? join(homedir(), "Library", "Application Support", "CrossAgentMemory");
+function defaultRuntimeRoot(): string {
+  if (platform() === "darwin") return join(homedir(), "Library", "Application Support", "CrossAgentMemory");
+  if (platform() === "win32") return join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "CrossAgentMemory");
+  return join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "cross-agent-memory");
+}
+export const runtimeRoot = process.env.CAM_RUNTIME_ROOT ?? defaultRuntimeRoot();
 export const modelCacheRoot = process.env.CAM_MODEL_CACHE_ROOT ?? join(homedir(), "Library", "Caches", "CrossAgentMemory", "fastembed");
 export const profileDir = join(runtimeRoot, "config", "profiles");
 

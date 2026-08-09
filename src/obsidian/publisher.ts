@@ -70,10 +70,12 @@ export class UnavailablePublisher implements KnowledgePublisher {
   async recall(_query: string, _limit: number, _detail: "brief" | "summary"): Promise<KnowledgeResult[]> { return []; }
 }
 
-function note(record: MemoryRecord): string {
+function yaml(value: string): string { return JSON.stringify(value); }
+
+export function renderObsidianNote(record: MemoryRecord): string {
   assertSafeMemory(record);
-  const frontmatter = ["---", `cam_id: ${record.id}`, `profile: ${record.profile}`, `kind: ${record.kind}`, `confidence: ${record.confidence}`, `stability: ${record.stability}`, `status: ${record.status}`, `created_at: ${record.created_at}`, `updated_at: ${record.updated_at}`, `source_agent: ${record.source_agent}`, "---", "", record.statement];
-  if (record.origin) frontmatter.splice(frontmatter.indexOf("---", 1), 0, `origin_profile: ${record.origin.profile}`, `origin_id: ${record.origin.id}`);
+  const frontmatter = ["---", `cam_id: ${yaml(record.id)}`, `profile: ${yaml(record.profile)}`, `kind: ${yaml(record.kind)}`, `confidence: ${yaml(record.confidence)}`, `stability: ${yaml(record.stability)}`, `status: ${yaml(record.status)}`, `created_at: ${yaml(record.created_at)}`, `updated_at: ${yaml(record.updated_at)}`, `source_agent: ${yaml(record.source_agent)}`, "---", "", record.statement];
+  if (record.origin) frontmatter.splice(frontmatter.indexOf("---", 1), 0, `origin_profile: ${yaml(record.origin.profile)}`, `origin_id: ${yaml(record.origin.id)}`);
   if (record.evidence) frontmatter.push("", "## Evidence", "", record.evidence);
   return frontmatter.join("\n") + "\n";
 }
@@ -107,7 +109,7 @@ export class ObsidianRestPublisher implements KnowledgePublisher {
     if (!response.ok && !(method === "DELETE" && response.status === 404)) throw new CamError("OBSIDIAN_ERROR", `Obsidian REST returned ${response.status}`);
     return response;
   }
-  async apply(_operation: SpoolOperation, record: MemoryRecord): Promise<void> { await this.request("PUT", this.path(record.id), note(record)); }
+  async apply(_operation: SpoolOperation, record: MemoryRecord): Promise<void> { await this.request("PUT", this.path(record.id), renderObsidianNote(record)); }
   async delete(_profile: string, id: string): Promise<void> { await this.request("DELETE", this.path(id)); }
 
   private async listMarkdown(root: string): Promise<string[]> {

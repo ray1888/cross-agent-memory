@@ -33,7 +33,7 @@ There is deliberately no client-global namespace.
 | shared | user | every Space owned by the user | explicit `target: "shared"` |
 | project | user + client + project | only that Space | default checkpoint target |
 
-`memory_recall` searches project and user-shared memory and labels each result with its scope. `memory_get`, `memory_feedback`, and `memory_forget` can act only on IDs found in those two namespaces. Replacement memories stay in the namespace that owns the replaced ID. Hosted v1 does not expose `memory_promote`; local Obsidian integration remains a local CAM capability.
+`memory_recall` searches project and user-shared memory and labels each result with its scope. `memory_get`, `memory_feedback`, and `memory_forget` can act only on IDs found in those two namespaces. Replacement memories stay in the namespace that owns the replaced ID. Hosted v1 does not expose `memory_promote`; instead, eligible checkpoints return `publish_recommended: true` without claiming promotion. A local `cam obsidian` projection uses the same client PAT to fetch exact IDs from the Space MCP endpoint and atomically writes managed Markdown into the user's Vault. The Hub never needs filesystem access to the laptop, and the projection does not require an Obsidian plugin, REST endpoint, MCP server, or official CLI.
 
 ## Control database
 

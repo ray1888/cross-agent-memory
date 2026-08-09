@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HubControlPlane, type SpaceBinding } from "../../src/hub/control-plane";
 import { startHub } from "../../src/hub/http";
 import { HubMemoryRuntime } from "../../src/hub/namespaces";
+import { fetchHubMemories, writeObsidianProjection, type ObsidianProjection } from "../../src/obsidian/local";
 
 type ToolResult = { content?: Array<{ type: string; text?: string }>; isError?: boolean };
 type McpPeer = {
@@ -143,6 +144,45 @@ describe("real multi-tenant Hub over MCP", () => {
       const projectRecall = await aliceOther.call("memory_recall", { query: "cobalt telescope", limit: 5, detail: "summary" });
       expect(projectRecall.value.memories.some((memory: any) => memory.id === projectId)).toBe(false);
     } finally { await Promise.all([alice.close(), aliceOther.close(), bob.close()]); }
+  }, 180_000);
+
+  realTest("projects an exact Hub memory into a local Obsidian Vault over MCP", async () => {
+    const connection = await peer(aliceSpace, alicePat, "cursor");
+    let id = "";
+    try {
+      const result = await connection.call("memory_checkpoint", {
+        items: [{
+          kind: "decision",
+          statement: "The local Obsidian projection writes only explicitly selected Hub memories.",
+          confidence: "high",
+          stability: "stable",
+          evidence: "Real Hub-to-Vault acceptance test",
+        }],
+      });
+      expect(result.isError).toBe(false);
+      expect(result.value.created[0]).toMatchObject({ promoted: false, publish_recommended: true });
+      id = result.value.created[0].id;
+    } finally { await connection.close(); }
+
+    const vault = join(root, "obsidian-vault");
+    mkdirSync(vault);
+    const config: ObsidianProjection = {
+      version: 1,
+      profile: "acceptance",
+      endpoint: `${base}/mcp/v1/spaces/${aliceSpace.spaceId}`,
+      vault,
+      inbox: "Agent Memory/Inbox/acceptance",
+      tokenEnv: "CAM_HUB_REAL_OBSIDIAN_PAT",
+      sourceAgent: "cam-obsidian-real-test",
+    };
+    const records = await fetchHubMemories(config, [id], { CAM_HUB_REAL_OBSIDIAN_PAT: alicePat });
+    expect(records.map((record) => record.id)).toEqual([id]);
+    const record = records[0];
+    if (!record) throw new Error("Hub projection returned no memory");
+    const note = writeObsidianProjection(config, record);
+    expect(existsSync(note)).toBe(true);
+    expect(readFileSync(note, "utf8")).toContain("The local Obsidian projection writes only explicitly selected Hub memories.");
+    expect(note.startsWith(realpathSync(vault))).toBe(true);
   }, 180_000);
 
   realTest("supports feedback, replacement, verified forgetting, safety rejection, and restart persistence", async () => {

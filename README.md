@@ -112,7 +112,23 @@ curl http://127.0.0.1:8787/healthz
 
 运行数据保存在 Compose volume `cam-data`，模型缓存保存在可重建的 `cam-models`。迁移服务器时必须备份前者；后者可以重新下载。默认容器配置位于 `deploy/docker/config/`，新增项目时应创建独立 profile、Vestige 端口、gateway token 和 MCP 路由，不能复用另一个项目的数据域。
 
-Obsidian 仍运行在个人电脑上，不随服务端容器启动。当前 Docker profile 未配置 Obsidian，因此远程 MCP 会正常读写机器记忆，但不会发布 Obsidian 草稿；后续如需同步，应单独设计受认证的同步链路，而不是把桌面 Local REST 端口暴露到家庭网络。
+Obsidian 仍运行在个人电脑上，不随服务端容器启动。服务端 Hub 是 Memory 真源；本地 `cam obsidian` 使用客户端自己的 PAT 按精确 ID 拉取条目，再原子写入本机 Vault。它不需要 Obsidian 插件、MCP、Local REST API 或官方 Obsidian CLI，也不会把桌面端口暴露到家庭网络。
+
+先在 macOS/Linux shell 或 Windows PowerShell 中把 PAT 放入环境变量，再配置一次本地投影。配置文件只记录环境变量名，不保存 PAT：
+
+```bash
+export CAM_HUB_PAT_CODEX="<PAT>" # PowerShell: $env:CAM_HUB_PAT_CODEX = "<PAT>"
+bun run cam obsidian configure \
+  --profile cross-agent-memory \
+  --endpoint http://SERVER_LAN_IP:8787/mcp/v1/spaces/SPACE_ID_64_HEX \
+  --vault "/absolute/path/to/your/Vault" \
+  --token-env CAM_HUB_PAT_CODEX
+
+bun run cam obsidian status --profile cross-agent-memory
+bun run cam obsidian publish --profile cross-agent-memory <memory-uuid> [more-memory-uuid...]
+```
+
+Hub 中符合自动发布标准的 checkpoint 会返回 `publish_recommended: true` 和 `promoted: false`，表示机器记忆已经保存、但本地 Markdown 尚未写入。把响应中的 ID 交给 `cam obsidian publish` 后才完成投影。当前是显式、按 ID 的单向投影；Hub 删除或纠正条目不会后台删除已有本地笔记，整理或删除旧笔记仍由用户在 Obsidian 中完成。
 
 ### 多用户 Hub（独立功能分支）
 

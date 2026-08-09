@@ -171,7 +171,7 @@ export class HubMemoryRuntime {
     const service = new MemoryService(profile, [
       { name: "project", scope: "project", profile: project.profile, backend: new VestigeClient(project.service.port, project.token, { onActivity: () => touchVestigeService(project.service.name), ensureAvailable: ensureProject }), registry: new Registry(project.paths.registry), writable: true, priority: 0.05 },
       { name: "shared", scope: "shared", profile: shared.profile, backend: new VestigeClient(shared.service.port, shared.token, { onActivity: () => touchVestigeService(shared.service.name), ensureAvailable: ensureShared }), registry: new Registry(shared.paths.registry), writable: true, priority: 0 },
-    ], new NoopPublisher(), new Spool(project.paths.spool), sourceAgent);
+    ], new NoopPublisher(), new Spool(project.paths.spool), sourceAgent, undefined, { deferredPublishing: true });
     return { value: service, release: () => { projectLease.release(); sharedLease.release(); } };
   }
 
