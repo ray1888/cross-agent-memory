@@ -24,13 +24,14 @@ services:
       - cam-hub-data:/data
       - cam-hub-models:/models
     healthcheck:
-      test: ["CMD", "bun", "-e", "const r=await fetch('http://127.0.0.1:8787/healthz');process.exit(r.ok?0:1)"]
+      # CMD-SHELL preserves the JavaScript argument quoting in nerdctl compose.
+      test: ["CMD-SHELL", "bun -e 'fetch(\"http://127.0.0.1:8787/healthz\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'"]
       interval: 30s
       timeout: 5s
       retries: 5
       start_period: 120s
     security_opt:
-      - no-new-privileges:true
+      - no-new-privileges
 
 volumes:
   cam-hub-data:
