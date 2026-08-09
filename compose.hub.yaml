@@ -18,6 +18,9 @@ services:
       CAM_RUNTIME_ROOT: /data/runtime
       CAM_MODEL_CACHE_ROOT: /models
       CAM_SECRET_DIR: /data/secrets
+      CAM_HUB_BACKUP_ENABLED: ${CAM_HUB_BACKUP_ENABLED:-false}
+      CAM_HUB_BACKUP_ROOT: /data/backups
+      CAM_HUB_BACKUP_INSTANCE_ID: ${CAM_HUB_BACKUP_INSTANCE_ID:-home-hub}
     ports:
       - "${CAM_HUB_BIND_ADDRESS:-127.0.0.1}:${CAM_HUB_HTTP_PORT:-8787}:8787"
     volumes:

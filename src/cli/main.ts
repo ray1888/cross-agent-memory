@@ -1,15 +1,14 @@
 #!/usr/bin/env bun
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, readdirSync, renameSync } from "node:fs";
+import { existsSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Command } from "commander";
-import { loadProfile, profileDir, profileSchema } from "../config";
+import { loadProfile, profileDir, profileSchema, runtimeRoot, type Profile } from "../config";
 import { writePrivateFile } from "../runtime/fs";
 import { readSecret, writeSecret } from "../runtime/keychain";
 import { assertMachinePolicy, initializeRuntime } from "../runtime/system";
 import { Registry } from "../runtime/registry";
 import { ensureVestigeService, portOpen, repairVestigeService, stopVestigeService, vestigeServiceState, type ManagedService } from "../vestige/manager";
-import { runtimeRoot, type Profile } from "../config";
 import { createMemoryService } from "../gateway/bootstrap";
 import { audit } from "../runtime/logger";
 import { CamError } from "../errors";
@@ -24,8 +23,138 @@ import { runRealIsolationProbe } from "./real-probe";
 import { auditCursorHistory } from "./cursor-audit";
 import { homedir } from "node:os";
 import { configureObsidianProjection, loadObsidianProjection, projectionConfigPath, publishObsidianProjection } from "../obsidian/local";
+import { listBackups, pruneBackups, restoreBackup, retentionSelection, runBackup, updateBackupEntry, verifyBackup } from "../backup/engine";
+import { backupDoctor, deleteVerifiedBaidu, encryptForCloud, uploadBaidu } from "../backup/baidu";
+import { backupScheduleStatus, installBackupSchedule, removeBackupSchedule } from "../backup/schedule";
+import { backupScopeSchema, defaultRetention, type BackupScope } from "../backup/types";
+import { HubControlPlane } from "../hub/control-plane";
 
 const program = new Command().name("cam").description("Cross-Agent Memory administration").version("0.1.0");
+
+function backupLocation(options: { scope?: string; sourceRoot?: string; backupRoot?: string }): { scope: BackupScope; sourceRoot: string; backupRoot: string } {
+  const scope = backupScopeSchema.parse(options.scope ?? "local");
+  const sourceRoot = resolve(options.sourceRoot ?? (scope === "local" ? runtimeRoot : (() => { throw new CamError("BACKUP_SOURCE_REQUIRED", "Hub backup commands require --source-root"); })()));
+  return { scope, sourceRoot, backupRoot: resolve(options.backupRoot ?? join(sourceRoot, "backups")) };
+}
+
+const backup = program.command("backup").description("Create, verify, retain, upload, and restore complete CAM snapshots");
+backup.command("doctor")
+  .option("--cloud", "also require age and an authenticated bdpan CLI")
+  .action(async (options) => {
+    const report = await backupDoctor({ requireCloud: !!options.cloud });
+    process.stdout.write(JSON.stringify(report, null, 2) + "\n");
+    if (!report.ready) process.exitCode = 1;
+  });
+backup.command("run")
+  .option("--scope <scope>", "local or hub", "local")
+  .option("--source-root <path>")
+  .option("--backup-root <path>")
+  .option("--instance-id <id>")
+  .option("--restore-drill", "perform an isolated Vestige import drill")
+  .option("--upload-baidu", "age-encrypt and upload to /apps/bdpan/cross-agent-memory")
+  .option("--age-recipient <recipient>", "public age recipient; never a private key")
+  .option("--prune", "apply the 14 daily, 8 weekly, 6 monthly retention policy after success")
+  .action(async (options) => {
+    const location = backupLocation(options);
+    if (options.uploadBaidu && !options.ageRecipient) throw new CamError("AGE_RECIPIENT_REQUIRED", "--upload-baidu requires --age-recipient");
+    let entry = await runBackup({ ...location, instanceId: options.instanceId });
+    if (options.restoreDrill) {
+      await verifyBackup(entry.artifact, { restoreDrill: true });
+      entry = updateBackupEntry(location.backupRoot, entry.id, { restore_drill_passed: true });
+    }
+    if (options.uploadBaidu) {
+      const encrypted = await encryptForCloud(entry.artifact, options.ageRecipient);
+      try {
+        const uploaded = await uploadBaidu(entry, encrypted);
+        entry = updateBackupEntry(location.backupRoot, entry.id, { upload_verified: true, remote_path: uploaded.remotePath });
+      } finally { rmSync(encrypted, { force: true }); }
+    }
+    const retention = options.prune ? pruneBackups(location.backupRoot) : undefined;
+    process.stdout.write(JSON.stringify({ entry, ...(retention ? { retention } : {}) }, null, 2) + "\n");
+  });
+backup.command("list")
+  .option("--scope <scope>", "local or hub", "local")
+  .option("--source-root <path>")
+  .option("--backup-root <path>")
+  .action((options) => { process.stdout.write(JSON.stringify(listBackups(backupLocation(options).backupRoot), null, 2) + "\n"); });
+backup.command("status")
+  .option("--scope <scope>", "local or hub", "local")
+  .option("--source-root <path>")
+  .option("--backup-root <path>")
+  .action((options) => {
+    const entries = listBackups(backupLocation(options).backupRoot), latest = entries[0];
+    const healthy = !!latest?.snapshot_verified;
+    process.stdout.write(JSON.stringify({ healthy, latest: latest ?? null }, null, 2) + "\n");
+    if (!healthy) process.exitCode = 2;
+  });
+backup.command("verify")
+  .option("--scope <scope>", "local or hub", "local")
+  .option("--source-root <path>")
+  .option("--backup-root <path>")
+  .option("--id <id>", "catalog backup ID")
+  .option("--artifact <path>", "standalone backup artifact")
+  .option("--restore-drill", "perform an isolated Vestige import drill")
+  .action(async (options) => {
+    const location = backupLocation(options);
+    if (!!options.id === !!options.artifact) throw new CamError("BACKUP_SELECTION_REQUIRED", "Specify exactly one of --id or --artifact");
+    const entry = options.id ? listBackups(location.backupRoot).find((value) => value.id === options.id) : undefined;
+    if (options.id && !entry) throw new CamError("BACKUP_NOT_FOUND", `Backup is not in the catalog: ${options.id}`);
+    const result = await verifyBackup(resolve(options.artifact ?? entry!.artifact), { restoreDrill: !!options.restoreDrill });
+    if (entry) updateBackupEntry(location.backupRoot, entry.id, { snapshot_verified: true, ...(options.restoreDrill ? { restore_drill_passed: true } : {}) });
+    process.stdout.write(JSON.stringify(result, null, 2) + "\n");
+  });
+backup.command("prune")
+  .option("--scope <scope>", "local or hub", "local")
+  .option("--source-root <path>")
+  .option("--backup-root <path>")
+  .option("--remote", "also delete verified corresponding Baidu Drive objects")
+  .option("--confirm-remote-delete", "confirm deletion below /apps/bdpan/cross-agent-memory")
+  .action(async (options) => {
+    const { backupRoot } = backupLocation(options), entries = listBackups(backupRoot), keep = retentionSelection(entries, defaultRetention);
+    if (options.remote && !options.confirmRemoteDelete) throw new CamError("CONFIRM_REQUIRED", "Remote prune requires --confirm-remote-delete");
+    if (options.remote) {
+      for (const entry of entries.filter((value) => value.snapshot_verified && !keep.has(value.id) && value.upload_verified && value.remote_path)) {
+        await deleteVerifiedBaidu(entry.remote_path!, true);
+      }
+    }
+    process.stdout.write(JSON.stringify(pruneBackups(backupRoot), null, 2) + "\n");
+  });
+backup.command("restore")
+  .option("--scope <scope>", "local or hub", "local")
+  .option("--source-root <path>")
+  .option("--backup-root <path>")
+  .option("--id <id>", "catalog backup ID")
+  .option("--artifact <path>", "standalone backup artifact")
+  .option("--mode <mode>", "restore mode (v1 supports exact)", "exact")
+  .option("--maintenance", "confirm that writers are stopped or the Hub is in maintenance")
+  .option("--confirm", "confirm restore and automatic safety snapshot")
+  .action(async (options) => {
+    if (!options.maintenance || !options.confirm) throw new CamError("CONFIRM_REQUIRED", "Restore requires both --maintenance and --confirm");
+    if (options.mode !== "exact") throw new CamError("BACKUP_MODE_UNSUPPORTED", "v1 restore supports only --mode exact; logical JSON is retained for migration tooling and inspection");
+    if (!!options.id === !!options.artifact) throw new CamError("BACKUP_SELECTION_REQUIRED", "Specify exactly one of --id or --artifact");
+    const location = backupLocation(options), entry = options.id ? listBackups(location.backupRoot).find((value) => value.id === options.id) : undefined;
+    if (options.id && !entry) throw new CamError("BACKUP_NOT_FOUND", `Backup is not in the catalog: ${options.id}`);
+    const result = await restoreBackup({ ...location, artifact: resolve(options.artifact ?? entry!.artifact), mode: options.mode });
+    let invalidated: ReturnType<HubControlPlane["invalidateCredentialsAfterRestore"]> | undefined;
+    if (location.scope === "hub") {
+      const control = new HubControlPlane(join(location.sourceRoot, "hub.sqlite"));
+      try { invalidated = control.invalidateCredentialsAfterRestore(); } finally { control.close(); }
+    }
+    process.stdout.write(JSON.stringify({ ...result, ...(invalidated ? { invalidated } : {}) }, null, 2) + "\n");
+  });
+const backupSchedule = backup.command("schedule").description("Manage the local daily 03:00 launchd schedule");
+backupSchedule.command("install")
+  .option("--source-root <path>")
+  .option("--backup-root <path>")
+  .option("--instance-id <id>")
+  .option("--cli <path>", "executable cam entrypoint", process.argv[1])
+  .option("--force")
+  .action((options) => {
+    const location = backupLocation({ scope: "local", ...options });
+    process.stdout.write(installBackupSchedule({ cli: options.cli, ...location, instanceId: options.instanceId, force: !!options.force }) + "\n");
+  });
+backupSchedule.command("status").action(() => { process.stdout.write(JSON.stringify(backupScheduleStatus(), null, 2) + "\n"); });
+backupSchedule.command("remove").option("--confirm").action((options) => { process.stdout.write(removeBackupSchedule(!!options.confirm) + "\n"); });
 
 const obsidian = program.command("obsidian").description("Project Hub memories into a local Obsidian Vault");
 obsidian.command("configure")
