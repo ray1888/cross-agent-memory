@@ -97,12 +97,26 @@ export class NamespaceRuntime<T> {
   async close(): Promise<void> {
     const entries = [...this.active.values()];
     this.active.clear();
-    await Promise.allSettled(entries.map((entry) => entry.close()));
+    const results = await Promise.allSettled(entries.map((entry) => entry.close()));
+    const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
+    if (failures.length) throw new AggregateError(failures.map((failure) => failure.reason), "Failed to close namespace runtime");
   }
 }
 
-async function availablePort(used: Set<number>, from = 44000, to = 44999): Promise<number> {
-  for (let port = from; port <= to; port++) if (!used.has(port) && !(await portOpen(port, 30))) { used.add(port); return port; }
+export async function reserveAvailablePort(
+  used: Set<number>,
+  from = 44000,
+  to = 44999,
+  isOpen: (port: number, timeout?: number) => Promise<boolean> = portOpen,
+): Promise<number> {
+  for (let port = from; port <= to; port++) {
+    if (used.has(port) || await isOpen(port, 30)) continue;
+    // Another concurrent probe may have reserved this port while isOpen was
+    // awaiting. Re-check before claiming it so namespace starts stay unique.
+    if (used.has(port)) continue;
+    used.add(port);
+    return port;
+  }
   throw new CamError("PORT_CAPACITY", "No internal Vestige port is available");
 }
 
@@ -124,7 +138,7 @@ export class HubMemoryRuntime {
   constructor(private root: string, options: { maxActive?: number; idleMs?: number } = {}) {
     this.domains = new NamespaceRuntime(async (encoded) => {
       const identity = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as NamespaceIdentity;
-      const paths = namespacePaths(this.root, identity), key = namespaceKey(identity), port = await availablePort(this.ports);
+      const paths = namespacePaths(this.root, identity), key = namespaceKey(identity), port = await reserveAvailablePort(this.ports);
       const account = `hub-vestige-${key}`;
       const token = namespaceToken(account);
       const service = { name: `hub-${key}`, port, dataDir: paths.vestige };

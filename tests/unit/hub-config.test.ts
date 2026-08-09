@@ -15,5 +15,10 @@ describe("Hub configuration safety", () => {
       CAM_HUB_PUBLIC_URL: "https://memory.example.test/",
       CAM_HUB_DATA_ROOT: "/tmp/cam-hub-config-test",
     }).publicUrl).toBe("https://memory.example.test");
+    expect(loadHubConfig({
+      CAM_HUB_HOST: "0.0.0.0",
+      CAM_HUB_PUBLIC_URL: "http://192.168.50.10:8787/",
+      CAM_HUB_DATA_ROOT: "/tmp/cam-hub-config-test",
+    }).publicUrl).toBe("http://192.168.50.10:8787");
   });
 });

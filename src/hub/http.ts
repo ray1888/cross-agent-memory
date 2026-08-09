@@ -91,11 +91,11 @@ export async function startHub(config: HubConfig): Promise<{ hostname: string; p
         if (revokePat && request.method === "POST") return json({ revoked: control.revokePat(principal.userId, revokePat[1]!) });
         if (path === "/api/v1/clients" && request.method === "POST") return json(control.createClient(principal.userId, namedSchema.parse(await body(request))), 201);
         if (path === "/api/v1/projects" && request.method === "POST") { const value = projectSchema.parse(await body(request)); return json(control.createProject(principal.userId, value.clientId, value), 201); }
-        if (path === "/api/v1/spaces" && request.method === "POST") { const binding = control.createSpace(principal.userId, spaceSchema.parse(await body(request)).projectId); return json({ ...binding, onboarding: onboarding(config.publicUrl, binding.spaceId) }, 201); }
+        if (path === "/api/v1/spaces" && request.method === "POST") { const binding = control.createSpace(principal.userId, spaceSchema.parse(await body(request)).projectId); return json({ ...binding, onboarding: onboarding(config.publicUrl, binding) }, 201); }
         const onboardingPath = path.match(/^\/api\/v1\/onboarding\/([a-f0-9]{64})$/);
         if (onboardingPath && request.method === "GET") {
           const binding = control.resolveSpaceForUser(principal.userId, onboardingPath[1]!);
-          return json({ ...binding, onboarding: onboarding(config.publicUrl, binding.spaceId) });
+          return json({ ...binding, onboarding: onboarding(config.publicUrl, binding) });
         }
         return json({ error: "not_found" }, 404);
       } catch (error) { return publicError(error); }

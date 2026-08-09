@@ -120,18 +120,35 @@ Obsidian 仍运行在个人电脑上，不随服务端容器启动。当前 Dock
 
 ```bash
 cp deploy/hub/.env.example .env.hub
-# 编辑 .env.hub，填写反向代理对外提供的 HTTPS 地址
+# 编辑 .env.hub，把 192.168.1.10 换成家庭服务器的固定局域网地址
 docker compose --env-file .env.hub -f compose.hub.yaml build
 docker compose --env-file .env.hub -f compose.hub.yaml up -d
+curl http://SERVER_LAN_IP:8787/healthz
 
 # 仅管理员在服务器内创建邀请；原始邀请 token 只显示这一次
 docker compose --env-file .env.hub -f compose.hub.yaml \
   exec memory-hub bun src/hub/admin.ts invite --hours 72
 ```
 
-注册、登录后，依次用 session Bearer 调用 `POST /api/v1/pats`、`POST /api/v1/clients`、`POST /api/v1/projects` 和 `POST /api/v1/spaces`。创建 Space 的响应会同时返回 Codex TOML 与 Cursor JSON；之后也可用 `GET /api/v1/onboarding/<space-id>` 重新获取配置。原始 PAT 只在创建响应出现一次，服务端仅保存 Argon2id 密码摘要及 token 的 SHA-256 摘要，不要把 PAT 写入版本库。
+家庭服务器只需运行 Hub 容器，不需要安装或启动 Codex、Cursor。两款桌面客户端都运行在笔记本上，直接连接 `http://SERVER_LAN_IP:8787/mcp/v1/spaces/<opaque-space-id>`。同一可信局域网内可以直接使用 HTTP；不要把 8787 映射到公网，也不要在不可信 Wi-Fi 上直连。需要跨互联网访问时再增加 HTTPS 反向代理或私网隧道。
 
-Hub 默认最多同时运行 32 个 namespace，并在空闲 20 分钟后回收进程；数据仍保留在 `cam-hub-data` volume。MCP 暴露 recall/get/checkpoint/feedback/forget，不暴露跨域 promote；写 shared 必须由 agent 在 checkpoint 中显式使用 `target=shared`。公网使用时应由 HTTPS 反向代理终止 TLS，Hub 端口继续只绑定 loopback 或可信私网地址。完整边界、接口和后续迁移方案见 [Hub v1 设计](docs/cross-agent-memory-hub-v1-design.md)。
+注册、登录后，依次用 session Bearer 调用 `POST /api/v1/pats`、`POST /api/v1/clients`、`POST /api/v1/projects` 和 `POST /api/v1/spaces`。建议给 `codex` 和 `cursor` 分别创建 PAT；PAT 确定用户 namespace，Space URL 确定 client/project namespace，二者必须同时匹配。创建 Space 的响应会同时返回 Codex TOML、Cursor JSON 和该客户端专属的环境变量名，例如 `CAM_HUB_PAT_CODEX` 或 `CAM_HUB_PAT_CURSOR`；之后也可用 `GET /api/v1/onboarding/<space-id>` 重新获取配置。原始 PAT 只在创建响应出现一次，服务端仅保存 Argon2id 密码摘要及 token 的 SHA-256 摘要，不要把 PAT 写入版本库。
+
+在 macOS 上，GUI 应用通常不会继承终端当前会话里的环境变量。可在不把 token 写进 shell 历史的情况下分别注入，然后完全退出并重开对应应用：
+
+```bash
+read -rs "CAM_PAT?Codex PAT: " && echo
+launchctl setenv CAM_HUB_PAT_CODEX "$CAM_PAT"
+unset CAM_PAT
+
+read -rs "CAM_PAT?Cursor PAT: " && echo
+launchctl setenv CAM_HUB_PAT_CURSOR "$CAM_PAT"
+unset CAM_PAT
+```
+
+把 onboarding 返回的 Codex TOML 合并到 `~/.codex/config.toml`；Codex 桌面版、CLI 和 IDE 扩展共用这份配置。把 Cursor JSON 合并到项目级 `.cursor/mcp.json`（或用户级 `~/.cursor/mcp.json`）。配置中只保存环境变量名，不保存 PAT 明文。重启客户端后，通过 MCP 工具列表或一次 `memory_recall` 验证连接。
+
+Hub 默认最多同时运行 32 个 namespace，并在空闲 20 分钟后回收进程；数据仍保留在 `cam-hub-data` volume。MCP 暴露 recall/get/checkpoint/feedback/forget/status，不暴露跨域 promote；写 shared 必须由 agent 在 checkpoint 中显式使用 `target=shared`。公网或其他不可信网络使用时应由 HTTPS 反向代理终止 TLS，Hub 端口继续只绑定 loopback 或可信私网地址。完整边界、接口和后续迁移方案见 [Hub v1 设计](docs/cross-agent-memory-hub-v1-design.md)。
 
 ## 管理命令
 

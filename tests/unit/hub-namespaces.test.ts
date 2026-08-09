@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { NamespaceRuntime, namespaceKey, namespacePaths } from "../../src/hub/namespaces";
+import { NamespaceRuntime, namespaceKey, namespacePaths, reserveAvailablePort } from "../../src/hub/namespaces";
 
 const userId = "11111111-1111-4111-8111-111111111111";
 const clientId = "22222222-2222-4222-8222-222222222222";
@@ -25,5 +25,16 @@ describe("Hub namespace runtime", () => {
     expect(await runtime.evictIdle()).toBe(1);
     expect(closes).toBe(1);
     await runtime.close();
+  });
+
+  test("reserves distinct ports when namespace probes complete concurrently", async () => {
+    const used = new Set<number>();
+    const probe = async () => { await Bun.sleep(5); return false; };
+    const ports = await Promise.all([
+      reserveAvailablePort(used, 44000, 44002, probe),
+      reserveAvailablePort(used, 44000, 44002, probe),
+      reserveAvailablePort(used, 44000, 44002, probe),
+    ]);
+    expect(ports.sort()).toEqual([44000, 44001, 44002]);
   });
 });

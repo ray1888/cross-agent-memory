@@ -72,6 +72,6 @@ MCP data plane exposes recall, get, checkpoint, feedback, forget, and status. Ch
 
 ## Deployment and acceptance
 
-The Hub has a separate Docker entry point and persistent `/data` volume. TLS is expected at a trusted reverse proxy; binding a non-loopback address without an explicit public-base configuration is rejected.
+The Hub has a separate Docker entry point and persistent `/data` volume. A laptop may connect directly over HTTP when the Hub port is bound only to a trusted private LAN interface. TLS at a trusted reverse proxy (or a private overlay network) is required before crossing an untrusted network. Binding a non-loopback address without an explicit public-base configuration is rejected.
 
 Acceptance covers cross-user and cross-client isolation, invalid/expired/revoked credentials, Space ownership, traversal-resistant IDs/paths, concurrent namespace startup, idle eviction, restart persistence, secret-free logs, real Codex/Cursor MCP connections, copy-only legacy import, and the existing 14-day non-confidential pilot. Confidential mode, FileVault, and Time Machine are outside Hub v1.

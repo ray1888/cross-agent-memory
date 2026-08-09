@@ -28,7 +28,7 @@ describe("Hub control API", () => {
     const hub = await startHub({
       host: "127.0.0.1",
       port: 0,
-      publicUrl: "https://memory.example.test",
+      publicUrl: "http://192.168.50.10:8787",
       dataRoot: root,
       database,
       runtimeRoot: join(root, "runtime"),
@@ -45,10 +45,16 @@ describe("Hub control API", () => {
       const project = await request(base, "/api/v1/projects", { method: "POST", headers: auth, body: JSON.stringify({ clientId: client.value.id, slug: "cam", name: "Cross-Agent Memory" }) });
       const space = await request(base, "/api/v1/spaces", { method: "POST", headers: auth, body: JSON.stringify({ projectId: project.value.id }) });
       expect(space.value.spaceId).toMatch(/^[a-f0-9]{64}$/);
-      expect(space.value.onboarding.endpoint).toBe(`https://memory.example.test/mcp/v1/spaces/${space.value.spaceId}`);
+      expect(space.value.onboarding.endpoint).toBe(`http://192.168.50.10:8787/mcp/v1/spaces/${space.value.spaceId}`);
 
       const regenerated = await request(base, `/api/v1/onboarding/${space.value.spaceId}`, { headers: auth });
-      expect(regenerated.value.onboarding.codexToml).toContain("bearer_token_env_var = \"CAM_HUB_PAT\"");
+      expect(regenerated.value.onboarding.patEnvironmentVariable).toBe("CAM_HUB_PAT_CODEX");
+      expect(regenerated.value.onboarding.codexToml).toContain("bearer_token_env_var = \"CAM_HUB_PAT_CODEX\"");
+      expect(regenerated.value.onboarding.cursorJson.mcpServers["cross-agent-memory"]).toEqual({
+        type: "http",
+        url: `http://192.168.50.10:8787/mcp/v1/spaces/${space.value.spaceId}`,
+        headers: { Authorization: "Bearer ${env:CAM_HUB_PAT_CODEX}" },
+      });
       const rejected = await request(base, "/api/v1/clients", { method: "POST", headers: { authorization: `Bearer ${pat.value.token}` }, body: JSON.stringify({ slug: "cursor", name: "Cursor" }) });
       expect(rejected.response.status).toBe(401);
     } finally {
