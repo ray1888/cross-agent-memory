@@ -9,7 +9,11 @@ const schema = z.object({
   dataRoot: z.string().min(1),
 }).strict();
 
-export type HubConfig = z.infer<typeof schema> & { database: string; runtimeRoot: string };
+export type HubConfig = z.infer<typeof schema> & {
+  database: string;
+  runtimeRoot: string;
+  backup?: { enabled: boolean; root: string; instanceId?: string };
+};
 
 export function loadHubConfig(env: Record<string, string | undefined> = process.env): HubConfig {
   const dataRoot = resolve(env.CAM_HUB_DATA_ROOT ?? "/data");
@@ -23,5 +27,16 @@ export function loadHubConfig(env: Record<string, string | undefined> = process.
     publicUrl: env.CAM_HUB_PUBLIC_URL ?? "http://127.0.0.1:8787",
     dataRoot,
   });
-  return { ...parsed, publicUrl: parsed.publicUrl.replace(/\/$/, ""), database: resolve(dataRoot, "hub.sqlite"), runtimeRoot: resolve(dataRoot, "runtime") };
+  const enabled = ["1", "true"].includes((env.CAM_HUB_BACKUP_ENABLED ?? "").toLowerCase());
+  return {
+    ...parsed,
+    publicUrl: parsed.publicUrl.replace(/\/$/, ""),
+    database: resolve(dataRoot, "hub.sqlite"),
+    runtimeRoot: resolve(dataRoot, "runtime"),
+    backup: {
+      enabled,
+      root: resolve(env.CAM_HUB_BACKUP_ROOT ?? resolve(dataRoot, "backups")),
+      ...(env.CAM_HUB_BACKUP_INSTANCE_ID ? { instanceId: env.CAM_HUB_BACKUP_INSTANCE_ID } : {}),
+    },
+  };
 }

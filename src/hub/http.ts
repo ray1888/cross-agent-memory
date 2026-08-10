@@ -1,6 +1,8 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { CamError } from "../errors";
+import { pruneBackups, runBackup } from "../backup/engine";
+import { DailyBackupScheduler } from "../backup/schedule";
 import { buildServer } from "../gateway/server";
 import { HubControlPlane, type HubPrincipal } from "./control-plane";
 import type { HubConfig } from "./config";
@@ -52,6 +54,7 @@ const dashboard = `<!doctype html><html lang="en"><meta charset="utf-8"><meta na
 export async function startHub(config: HubConfig): Promise<{ hostname: string; port: number; stop: () => Promise<void> }> {
   const control = new HubControlPlane(config.database);
   const runtime = new HubMemoryRuntime(config.runtimeRoot);
+  let maintenance = false, activeRequests = 0;
   const reap = setInterval(() => void runtime.evictIdle(), 60_000);
   reap.unref?.();
 
@@ -61,9 +64,11 @@ export async function startHub(config: HubConfig): Promise<{ hostname: string; p
     idleTimeout: 60,
     async fetch(request) {
       const url = new URL(request.url), path = url.pathname;
+      if (path === "/healthz") return json({ status: maintenance ? "maintenance" : "ok", runtime: runtime.stats() });
+      if (maintenance) return json({ error: "maintenance", message: "Hub backup maintenance is in progress" }, 503);
+      activeRequests++;
       try {
         if (path === "/") return new Response(dashboard, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'", "x-content-type-options": "nosniff" } });
-        if (path === "/healthz") return json({ status: "ok", runtime: runtime.stats() });
         if (path === "/api/v1/register" && request.method === "POST") return json(await control.register(registerSchema.parse(await body(request))), 201);
         if (path === "/api/v1/login" && request.method === "POST") {
           const value = loginSchema.parse(await body(request));
@@ -99,6 +104,7 @@ export async function startHub(config: HubConfig): Promise<{ hostname: string; p
         }
         return json({ error: "not_found" }, 404);
       } catch (error) { return publicError(error); }
+      finally { activeRequests--; }
     },
     error(error) {
       console.error(JSON.stringify({ event: "hub_request_error", message: error instanceof Error ? error.message : "unknown" }));
@@ -106,5 +112,26 @@ export async function startHub(config: HubConfig): Promise<{ hostname: string; p
     },
   });
 
-  return { hostname: listener.hostname ?? config.host, port: listener.port ?? config.port, async stop() { clearInterval(reap); listener.stop(true); await runtime.close(); control.close(); } };
+  const scheduler = config.backup?.enabled ? new DailyBackupScheduler(async () => {
+    maintenance = true;
+    try {
+      const deadline = Date.now() + 60_000;
+      while (activeRequests > 0 && Date.now() < deadline) await Bun.sleep(100);
+      if (activeRequests > 0) throw new CamError("BACKUP_MAINTENANCE_TIMEOUT", "Hub requests did not drain within 60 seconds");
+      await runtime.close();
+      const entry = await runBackup({
+        scope: "hub",
+        sourceRoot: config.dataRoot,
+        backupRoot: config.backup!.root,
+        instanceId: config.backup!.instanceId,
+      });
+      const retention = pruneBackups(config.backup!.root);
+      console.info(JSON.stringify({ event: "hub_backup_complete", backup_id: entry.id, retention }));
+    } catch (error) {
+      console.error(JSON.stringify({ event: "hub_backup_failed", message: error instanceof Error ? error.message : "unknown" }));
+    } finally { maintenance = false; }
+  }) : undefined;
+  scheduler?.start();
+
+  return { hostname: listener.hostname ?? config.host, port: listener.port ?? config.port, async stop() { scheduler?.stop(); maintenance = true; clearInterval(reap); listener.stop(true); await runtime.close(); control.close(); } };
 }

@@ -38,7 +38,7 @@ export class HubControlPlane {
       );
       CREATE TABLE IF NOT EXISTS invites (
         id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, created_by TEXT REFERENCES users(id),
-        expires_at TEXT NOT NULL, used_by TEXT UNIQUE REFERENCES users(id), used_at TEXT, created_at TEXT NOT NULL
+        expires_at TEXT NOT NULL, used_by TEXT UNIQUE REFERENCES users(id), used_at TEXT, revoked_at TEXT, created_at TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS sessions (
         id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -73,6 +73,8 @@ export class HubControlPlane {
       CREATE INDEX IF NOT EXISTS idx_pats_token ON pats(token_hash);
       CREATE INDEX IF NOT EXISTS idx_spaces_owner ON mcp_spaces(user_id, id);
     `);
+    const inviteColumns = this.db.query("PRAGMA table_info(invites)").all() as Array<{ name: string }>;
+    if (!inviteColumns.some(({ name }) => name === "revoked_at")) this.db.exec("ALTER TABLE invites ADD COLUMN revoked_at TEXT");
     chmodSync(path, 0o600);
     for (const suffix of ["-wal", "-shm"]) { try { chmodSync(`${path}${suffix}`, 0o600); } catch {} }
   }
@@ -96,13 +98,13 @@ export class HubControlPlane {
   async register(input: { inviteToken: string; username: string; password: string }, now = new Date()): Promise<HubPrincipal> {
     if (!tokenLooksValid(input.inviteToken, "invite")) throw new CamError("INVITE_INVALID", "Invite is invalid");
     const username = usernameSchema.parse(input.username), password = passwordSchema.parse(input.password);
-    const invite = this.db.query("SELECT id,expires_at,used_at FROM invites WHERE token_hash=?").get(hashToken(input.inviteToken)) as { id: string; expires_at: string; used_at: string | null } | null;
-    if (!invite || invite.used_at || Date.parse(invite.expires_at) <= now.getTime()) throw new CamError("INVITE_INVALID", "Invite is invalid or expired");
+    const invite = this.db.query("SELECT id,expires_at,used_at,revoked_at FROM invites WHERE token_hash=?").get(hashToken(input.inviteToken)) as { id: string; expires_at: string; used_at: string | null; revoked_at: string | null } | null;
+    if (!invite || invite.used_at || invite.revoked_at || Date.parse(invite.expires_at) <= now.getTime()) throw new CamError("INVITE_INVALID", "Invite is invalid or expired");
     const id = crypto.randomUUID(), passwordHash = await Bun.password.hash(password, { algorithm: "argon2id" });
     try {
       this.db.transaction(() => {
         this.db.query("INSERT INTO users (id,username,password_hash,status,created_at) VALUES (?,?,?,'active',?)").run(id, username, passwordHash, nowIso(now));
-        const result = this.db.query("UPDATE invites SET used_by=?,used_at=? WHERE id=? AND used_at IS NULL").run(id, nowIso(now), invite.id);
+        const result = this.db.query("UPDATE invites SET used_by=?,used_at=? WHERE id=? AND used_at IS NULL AND revoked_at IS NULL").run(id, nowIso(now), invite.id);
         if (result.changes !== 1) throw new CamError("INVITE_INVALID", "Invite has already been used");
       })();
     } catch (error) {
@@ -159,6 +161,18 @@ export class HubControlPlane {
     const result = this.db.query("UPDATE pats SET revoked_at=? WHERE id=? AND user_id=? AND revoked_at IS NULL").run(nowIso(now), idSchema.parse(patId), idSchema.parse(userId));
     this.audit("pat.revoke", result.changes === 1 ? "ok" : "not_found", userId, "pat", patId, nowIso(now));
     return result.changes === 1;
+  }
+
+  invalidateCredentialsAfterRestore(now = new Date()): { sessions: number; pats: number; unusedInvites: number } {
+    const at = nowIso(now);
+    const result = this.db.transaction(() => {
+      const sessions = this.db.query("UPDATE sessions SET revoked_at=? WHERE revoked_at IS NULL").run(at).changes;
+      const pats = this.db.query("UPDATE pats SET revoked_at=? WHERE revoked_at IS NULL").run(at).changes;
+      const unusedInvites = this.db.query("UPDATE invites SET revoked_at=? WHERE used_at IS NULL AND revoked_at IS NULL").run(at).changes;
+      this.audit("backup.restore.credentials.invalidate", "ok", undefined, "credentials", undefined, at);
+      return { sessions, pats, unusedInvites };
+    })();
+    return result;
   }
 
   createClient(userId: string, input: { slug: string; name: string }, now = new Date()): { id: string; slug: string; name: string } {

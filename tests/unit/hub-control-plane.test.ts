@@ -48,4 +48,21 @@ describe("Hub control-plane isolation", () => {
     expect(control.authenticateSession(a.session.token).userId).toBe(a.principal.userId);
     control.close();
   });
+
+  test("invalidates sessions, PATs, and unused invites after a Hub restore", async () => {
+    const control = fixture();
+    const a = await account(control, "diana");
+    const client = control.createClient(a.principal.userId, { slug: "codex", name: "Codex" });
+    const project = control.createProject(a.principal.userId, client.id, { slug: "cam", name: "CAM" });
+    const space = control.createSpace(a.principal.userId, project.id);
+    const pat = control.createPat(a.principal.userId, "agent");
+    const unused = control.createInvite();
+
+    expect(control.resolveSpace(pat.token, space.spaceId).userId).toBe(a.principal.userId);
+    expect(control.invalidateCredentialsAfterRestore()).toEqual({ sessions: 1, pats: 1, unusedInvites: 1 });
+    expect(() => control.authenticateSession(a.session.token)).toThrow();
+    expect(() => control.resolveSpace(pat.token, space.spaceId)).toThrow();
+    await expect(control.register({ inviteToken: unused.token, username: "erica", password: "another-long-passphrase" })).rejects.toThrow();
+    control.close();
+  });
 });

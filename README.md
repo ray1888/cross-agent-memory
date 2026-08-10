@@ -166,6 +166,8 @@ unset CAM_PAT
 
 Hub 默认最多同时运行 32 个 namespace，并在空闲 20 分钟后回收进程；数据仍保留在 `cam-hub-data` volume。MCP 暴露 recall/get/checkpoint/feedback/forget/status，不暴露跨域 promote；写 shared 必须由 agent 在 checkpoint 中显式使用 `target=shared`。公网或其他不可信网络使用时应由 HTTPS 反向代理终止 TLS，Hub 端口继续只绑定 loopback 或可信私网地址。完整边界、接口和后续迁移方案见 [Hub v1 设计](docs/cross-agent-memory-hub-v1-design.md)。
 
+Hub 可通过 `CAM_HUB_BACKUP_ENABLED=true` 在服务器本地时间每天 03:00 自动快照。它会短暂进入维护态、等待请求排空并关闭活跃 Vestige 进程，再备份 Hub 控制库、各 namespace 数据和可恢复配置；默认保留 14 个日备份、8 个周备份和 6 个月备份。完整的本地/Hub 备份、百度网盘加密上传及恢复步骤见 [备份与恢复手册](docs/backup-and-restore.md)。
+
 ## 管理命令
 
 ```bash
@@ -193,6 +195,10 @@ bun run cam audit-cursor --out ./exports/cursor-history-audit.json
 
 # 备份校验与隔离恢复演练
 bun run cam verify-export --input ./exports/project-full.json --restore-drill
+
+# 完整运行时快照、状态与隔离恢复演练
+bun run cam backup run --restore-drill --prune
+bun run cam backup status
 
 # pilot 与逐项验收
 bun run cam pilot snapshot --profile cross-agent-memory
